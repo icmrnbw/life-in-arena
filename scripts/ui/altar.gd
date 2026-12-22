@@ -99,7 +99,7 @@ static func _card(id: String, refill: Callable) -> Control:
 	b.disabled = not can
 	b.pressed.connect(func():
 		if Meta.buy(id):
-			Audio.play("level_up")
+			Audio.play("shrine")
 			refill.call_deferred())   # deferred: this button is freed by the rebuild
 	tv.add_child(b)
 	return card

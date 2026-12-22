@@ -105,7 +105,6 @@ func _scatter(aim: Dictionary) -> bool:
 		shove(e, e.pos - hero.pos, 7.0)
 	hot = 0
 	run.shake(0.18)
-	Audio.play("slam")
 	return true
 
 
@@ -170,7 +169,6 @@ func basic_attack(target: Unit, dmg: float, crit: bool) -> bool:
 		target.burn_src = hero
 	if ammo <= 0:
 		reload_t = RELOAD_TIME
-	Audio.play("hit")
 	return true
 
 
@@ -196,7 +194,6 @@ func tick(dt: float) -> void:
 					if e.alive:
 						e.apply_slow(0.4, 2.0)
 				run.shake(0.25)
-				Audio.play("slam")
 			else:
 				keep.append(s)
 		shells = keep

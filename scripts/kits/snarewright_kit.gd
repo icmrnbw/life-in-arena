@@ -169,7 +169,6 @@ func _snap(t: Unit, free := false) -> void:
 			snare(e)
 		first = false
 	run.remove_ally(t, false)
-	Audio.play("hit")
 
 
 func _blast(aim: Dictionary) -> bool:
@@ -200,7 +199,6 @@ func _explode(b: Dictionary) -> void:
 			_snap(t, true)
 	if b.get("node") != null and b["node"].alive:
 		run.remove_ally(b["node"], false)
-	Audio.play("slam")
 
 
 func _wire(aim: Dictionary) -> bool:
@@ -247,7 +245,6 @@ func basic_attack(target: Unit, dmg: float, crit: bool) -> bool:
 	if is_snared(target):
 		mult *= 1.25
 	run.fire_projectile("crossbow_bolt", hero.pos + Vector3(0, 1.2, 0), target, Vector3.ZERO, 24.0, dmg * mult, 0, hero, "Bolt", opts)
-	Audio.play("hit")
 	return true
 
 

@@ -154,7 +154,7 @@ func topple(i: int, dir: Vector3, by: Unit, stun := false) -> void:
 			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	run.fx_timed("telegraph_line", {"from": pl["a"], "to": pl["b"], "width": DB.RUBBLE_W * 2.0, "duration": DB.TOPPLE_TIME}, DB.TOPPLE_TIME)
 	run.add_hazard({"type": "line", "from": pl["a"], "to": pl["b"], "width": DB.RUBBLE_W * 2.0 + 0.6, "t": DB.TOPPLE_TIME + 0.1})
-	Audio.play("boss")
+	Audio.play("rumble")
 	run.schedule(DB.TOPPLE_TIME, _land.bind(i, by))
 	if stun and by != null and by.alive:
 		by.stun_t = maxf(by.stun_t, DB.TOPPLE_STUN)
@@ -215,7 +215,7 @@ func crumble() -> void:
 		vis.crack(warn_r, radius, DB.RIM_WARN)
 	run.banner_requested.emit("The Pit crumbles", "The edge is falling. Get inside!")
 	run.shake(0.4)
-	Audio.play("boss")
+	Audio.play("rumble")
 	run.schedule(DB.RIM_WARN, _fall)
 
 

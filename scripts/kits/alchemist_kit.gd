@@ -60,8 +60,7 @@ func cast(slot: int, aim: Dictionary) -> bool:
 			var p := clamp_point(aim.get("point", hero.pos + hero.facing * 6.0), DB.SKILLS["acid_flask"]["range"])
 			var r: float = DB.SKILLS["acid_flask"]["radius"]
 			pools.append({"pos": p, "r": r, "t": 4.0, "tick": 0.0, "fx": run.fx("zone", {"pos": p, "radius": r, "duration": 4.0, "color": ACID})})
-			run.fx("explosion", {"pos": p, "radius": 1.6, "color": ACID})
-			Audio.play("orb")
+			run.fx("explosion", {"pos": p, "radius": 1.6, "color": ACID, "snd": "shatter"})
 			return true
 		1:
 			var p2 := clamp_point(aim.get("point", hero.pos + hero.facing * 6.0), DB.SKILLS["gilded_bomb"]["range"])
@@ -78,7 +77,6 @@ func cast(slot: int, aim: Dictionary) -> bool:
 					gilded[e] = 0.5
 				run.damage(e, dmg, hero, "Gilded Bomb", "magic", {"color": GOLD if paid else ACID})
 			run.shake(0.18)
-			Audio.play("slam")
 			return true
 		2:
 			var heal := hero.max_hp * (0.15 + 0.05 * rank(2))

@@ -188,7 +188,7 @@ func basic_attack(target: Unit, dmg: float, crit: bool) -> bool:
 	if a > 0.0:
 		run.heal_unit(hero, a * (0.08 + lifesteal()), false)
 	on_attack_hit(target)
-	Audio.play("hit")
+	run.sfx("hit", target.pos, run.hero_db(hero))
 	return true
 
 

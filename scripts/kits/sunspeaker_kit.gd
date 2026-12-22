@@ -60,7 +60,6 @@ func cast(slot: int, aim: Dictionary) -> bool:
 			var a := hero.pos + Vector3(0, 1.3, 0)
 			beam = {"dir": d, "t": 3.0, "tick": 0.0,
 				"fx": run.fx("beam", {"from": a, "to": a + d * DB.SKILLS["sunbeam"]["range"], "width": 1.0, "color": SUN})}
-			Audio.play("beam")
 			return true
 		1:
 			var p := clamp_point(aim.get("point", hero.pos + hero.facing * 6.0), DB.SKILLS["solar_flare"]["range"])
@@ -104,7 +103,7 @@ func _fire_lance() -> void:
 		run.damage(e, dmg, hero, "Dawn Lance", "magic", {"crit": true, "color": SUN})
 	radiance = 0.0
 	run.shake(0.45)
-	Audio.play("beam")
+	run.sfx("beam", hero.pos, run.hero_db(hero) + 4.0, 0.8)
 
 
 ## Channels root the Sunspeaker; pushing the stick ends a Sunbeam (not the Dawn Lance wind-up).

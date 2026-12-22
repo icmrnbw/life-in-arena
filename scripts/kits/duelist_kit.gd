@@ -71,7 +71,6 @@ func cast(slot: int, aim: Dictionary) -> bool:
 			var to := stop_at_pillars(hero.pos, run.resolve_pos(hero, hero.pos + d * DB.SKILLS["lunge"]["range"], hero.pos))
 			lunge = {"from": hero.pos, "to": to, "t": 0.0, "dur": 0.2, "hit": {}, "refund": false}
 			run.fx("slip_trail", {"from": hero.pos, "to": to, "color": STEEL})
-			Audio.play("slash")
 			return true
 		2:
 			var d2 := aim_dir(aim)
@@ -130,7 +129,7 @@ func incoming_damage(a: float, src: Unit) -> float:
 	run.fx("hit", {"pos": hero.pos + Vector3(0, 1.3, 0) + hero.facing * 0.5, "color": GOLDEN})
 	run.fx("damage_number", {"pos": hero.pos + Vector3(0, 2.2, 0), "text": "Parry!", "color": GOLDEN})
 	hero.set_state("attack", true)
-	Audio.play("slash")
+	run.sfx("parry", hero.pos, run.hero_db(hero))
 	return 0.0
 
 
@@ -167,7 +166,7 @@ func basic_attack(target: Unit, dmg: float, crit: bool) -> bool:
 		return false
 	run.fx("hit", {"pos": target.pos + Vector3(0, 1.0, 0), "color": GOLDEN})
 	run.damage(target, dmg * 1.25, hero, "Attack", "phys", {"attack": true, "crit": crit, "melee": true})
-	Audio.play("hit")
+	run.sfx("hit", target.pos, run.hero_db(hero))
 	return true
 
 

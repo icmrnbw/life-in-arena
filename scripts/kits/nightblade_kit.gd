@@ -101,7 +101,7 @@ func cast(slot: int, aim: Dictionary) -> bool:
 			hero.focus = t
 			hit(t, 70.0 + 50.0 * rank(0) + 1.5 * hero.agi_v, "Shadowstep", {"force_back": true})
 			hero.set_state("attack", true)
-			Audio.play("slash")
+			run.sfx("slash", hero.pos, run.hero_db(hero))
 			return true
 		1:
 			var r: float = DB.SKILLS["fan_of_knives"]["radius"]
@@ -115,7 +115,7 @@ func cast(slot: int, aim: Dictionary) -> bool:
 				var a := TAU * i / 10.0
 				run.fire_projectile("dagger", hero.pos + Vector3(0, 1.1, 0), null, Vector3(cos(a), 0, sin(a)), 22.0, 0.0, 0, hero, "Fan of Knives",
 					{"life": r / 22.0, "hit_r": 0.01, "dtype": "phys", "color": STEEL})
-			Audio.play("slash")
+			run.sfx("slash", hero.pos, run.hero_db(hero))
 			return true
 		2:
 			_vanish([2.5, 3.0, 3.5, 4.0][clampi(rank(2) - 1, 0, 3)])
@@ -185,7 +185,7 @@ func basic_attack(target: Unit, dmg: float, crit: bool) -> bool:
 		run.fx("rift_strike", {"pos": target.pos})
 	run.fx("hit", {"pos": target.pos + Vector3(0, 1.0, 0), "color": SHADOW if is_behind(target) else STEEL})
 	hit(target, d, "Attack", o)
-	Audio.play("hit")
+	run.sfx("hit", target.pos, run.hero_db(hero))
 	return true
 
 

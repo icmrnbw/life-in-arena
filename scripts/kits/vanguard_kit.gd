@@ -66,7 +66,6 @@ func cast(slot: int, aim: Dictionary) -> bool:
 					stun(e, 1.2)
 					shove(e, e.pos - hero.pos, 5.0)
 			run.shake(0.2)
-			Audio.play("slam")
 			return true
 		1:
 			var r: float = DB.SKILLS["war_cry"]["radius"]
@@ -76,9 +75,8 @@ func cast(slot: int, aim: Dictionary) -> bool:
 				e.target = hero
 			cry_t = 5.0
 			run.fx("ring_burst", {"pos": hero.pos, "radius": r, "color": RAGE})
-			run.fx("slam", {"pos": hero.pos, "radius": 2.0, "color": RAGE})
+			run.fx("slam", {"pos": hero.pos, "radius": 2.0, "color": RAGE, "snd": ""})
 			run.shake(0.15)
-			Audio.play("boss")
 			return true
 		2:
 			var spent := rage if jugg_t <= 0.0 else RAGE_MAX * 0.6
@@ -95,7 +93,6 @@ func cast(slot: int, aim: Dictionary) -> bool:
 				jugg_fx = run.fx("buff_aura", {"target": hero.node, "pos": hero.pos, "radius": 1.4, "color": RAGE})
 			run.fx("slam", {"pos": hero.pos, "radius": 3.0, "color": RAGE})
 			run.toast("Juggernaut!", RAGE)
-			Audio.play("boss")
 			return true
 	return false
 
@@ -110,7 +107,7 @@ func _burst_will() -> void:
 		return
 	run.fx_stop(will["fx"])
 	var r: float = DB.SKILLS["iron_will"]["radius"]
-	run.fx("explosion", {"pos": hero.pos, "radius": r, "color": IRON})
+	run.fx("explosion", {"pos": hero.pos, "radius": r, "color": IRON, "snd": "slam"})
 	for e in run.enemies_in_radius(hero.pos, r):
 		run.damage(e, will["dmg"], hero, "Iron Will", "phys", {"color": IRON})
 		if e.alive:
@@ -142,7 +139,7 @@ func basic_attack(target: Unit, dmg: float, crit: bool) -> bool:
 	run.fx("cone", {"pos": hero.pos, "dir": hero.facing, "range": 2.8, "angle": 300.0, "color": RAGE})
 	for e in run.enemies_in_radius(hero.pos, hero.atk_range + 1.0):
 		run.damage(e, dmg * (1.0 if e == target else 0.6), hero, "Attack", "phys", {"attack": e == target, "crit": crit, "melee": true})
-	Audio.play("hit")
+	run.sfx("hit", target.pos, run.hero_db(hero))
 	return true
 
 

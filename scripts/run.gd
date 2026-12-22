@@ -364,10 +364,24 @@ func fx(fx_name: String, opts: Dictionary) -> Node:
 	if not Art.has_method("fx"):
 		return null
 	Game.note_fx(fx_name)
+	var snd: String = opts.get("snd", Audio.FX.get(fx_name, ""))
+	if snd != "":
+		sfx(snd, opts.get("pos", opts.get("from", hero.pos)))
 	var n = Art.fx(fx_name, opts)
 	if n is Node and is_instance_valid(n):
 		return n
 	return null
+
+
+## A sound somewhere in the pit: the farther from the hero, the quieter and the more to its side.
+func sfx(id: String, at: Vector3, db := 0.0, pitch := 1.0) -> void:
+	var d := _flat(at - hero.pos)
+	Audio.play(id, db - minf(18.0, maxf(0.0, d.length() - 5.0) * 0.7), pitch, d.x / 12.0)
+
+
+## How loud a hero's own sounds are: the player's in full, an ally's or the rival's in the background.
+func hero_db(h: Unit) -> float:
+	return 0.0 if h == hero else -8.0
 
 
 func fx_stop(n) -> void:
@@ -1020,6 +1034,12 @@ func damage(t: Unit, amount: float, src: Unit, tag: String, dtype := "phys", opt
 	t.hurt_at = run_time
 	if t.kind != "broodling":
 		t.flash(Color(1, 0.35, 0.3) if t.team == 0 else Color(1, 1, 1))
+	if t == hero:
+		var part := a / maxf(1.0, hero.max_hp)
+		if part >= 0.015:   # not every tick of a burn or a pool
+			Audio.play("hurt", clampf(part * 60.0 - 7.0, -6.0, 3.0), 1.0 - clampf(part, 0.0, 0.25))
+	elif src == hero and opts.get("crit", false) and t.team == 1:
+		sfx("crit", t.pos)
 	if src != null and src.team == 0 and t.team == 1:
 		var db: Dictionary = stats["damage_by"]
 		var key := tag
@@ -1134,6 +1154,8 @@ func _kill_rest(t: Unit) -> void:
 	t.set_state("death", true)
 	t.death_t = 1.2
 	corpses.append(t)
+	if t.team == 1:
+		sfx("big_die" if t.radius >= 0.85 else "foe_die", t.pos, 0.0, clampf(1.35 - t.radius * 0.7, 0.72, 1.3))
 	if t.team == 1 and t is Enemy:
 		var e := t as Enemy
 		if e.is_boss:
@@ -1233,6 +1255,8 @@ func fire_projectile(kind: String, from: Vector3, target: Unit, dir: Vector3, sp
 	if node:
 		node.position = p["pos"]
 		node.rotation.y = atan2(-d.x, -d.z)
+	if Audio.SHOTS.has(kind):
+		sfx(Audio.SHOTS[kind], from, hero_db(src) if src is Hero else 0.0)
 	projs.append(p)
 
 
@@ -1340,10 +1364,13 @@ func _proj_hit(p: Dictionary, u: Unit) -> void:
 			if p["src"] == hero:
 				hint_once("shield_turn", "Blocked! Shieldbearers turn slowly: circle round and hit their back.")
 			fx("hit", {"pos": u.pos + Vector3(0, 1.0, 0) + u.facing * u.radius, "color": Color(0.7, 0.75, 0.85)})
+			sfx("block", u.pos, hero_db(p["src"]))
 			u.flash(Color(0.6, 0.7, 1.0))
 			return
 		stats["shield_hits"] += 1
 	fx("hit", {"pos": p["pos"], "color": opts.get("color", Art.palette.get("ember", Color.ORANGE))})
+	if p["src"] == hero:
+		sfx("impact", u.pos)
 	var o := {}
 	if opts.has("heal_hero_frac"):
 		o["heal_hero_frac"] = opts["heal_hero_frac"]
@@ -1972,6 +1999,8 @@ func tick_hero_unit(h: Hero, dt: float) -> void:
 			if not moved:
 				h.face(t.pos - h.pos)
 			h.set_state("attack")
+			if h.atk_range < 4.0:
+				sfx(Audio.SWING.get(h.hero_id, "slash"), h.pos, hero_db(h))
 	if h.atk_wind <= 0.0:
 		if moved:
 			h.set_state("run")
@@ -2033,8 +2062,7 @@ func _attack_resolve_for(h: Hero) -> void:
 		return
 	if t is Barrel:
 		barrels.hit(t, h)
-		if h == hero:
-			Audio.play("hit")
+		sfx("knock", t.pos, hero_db(h))
 		return
 	var crit := rng.randf() < 0.1
 	var dmg := h.atk_dmg * rng.randf_range(0.92, 1.08) * (1.8 if crit else 1.0)
@@ -2046,8 +2074,7 @@ func _attack_resolve_for(h: Hero) -> void:
 	damage(t, dmg, h, "Attack", "phys", {"attack": true, "crit": crit, "melee": true})
 	if h.kit:
 		h.kit.on_attack_hit(t)
-	if h == hero:
-		Audio.play("hit")
+	sfx("hit", t.pos, hero_db(h))
 
 
 ## Cast hero skill `slot`. aim: {} for smart cast, else {"point": Vector3, "dir": Vector3}.
@@ -2063,6 +2090,7 @@ func cast_for(h: Hero, slot: int, aim := {}) -> bool:
 	if h.ranks[slot] <= 0:
 		if me:
 			toast("Learn it first (tap +)", Art.palette.get("dim", Color.GRAY))
+			Audio.play("deny")
 		return false
 	if h.stun_t > 0.0:
 		return false
@@ -2078,6 +2106,8 @@ func cast_for(h: Hero, slot: int, aim := {}) -> bool:
 	var cost := h.skill_mana(slot)
 	if h.mana < cost:
 		toast("Not enough mana", Art.palette.get("mana", Color.CORNFLOWER_BLUE))
+		if me:
+			Audio.play("deny")
 		return false
 	if not kit.can_cast(slot):
 		return false
@@ -2097,8 +2127,8 @@ func cast_for(h: Hero, slot: int, aim := {}) -> bool:
 	kit.start_cooldown(slot)
 	kit.after_cast(slot)
 	h.set_state("cast")
+	sfx(Audio.skill_sound(h.hero_id, h.skill_ids[slot]), h.pos, hero_db(h), Audio.SLOT_PITCH[slot])
 	if me:
-		Audio.play("cast")
 		skill_cast.emit(slot)
 	return true
 
@@ -2269,6 +2299,7 @@ func buy(id: String, choice := "") -> String:
 	var why := can_buy(id)
 	if why != "":
 		toast(why, Art.palette.get("danger", Color.RED))
+		Audio.play("deny")
 		return why
 	var d: Dictionary = DB.ITEMS[id]
 	var price := buy_price(id)
@@ -2312,7 +2343,7 @@ func sell(idx: int) -> void:
 	gold += refund
 	hero.items.remove_at(idx)
 	hero.recalc()
-	Audio.play("buy")
+	Audio.play("sell")
 
 
 # ---------------------------------------------------------------- training grounds (stat upgrades)
@@ -2344,6 +2375,7 @@ func buy_upgrade(id: String) -> String:
 	var why := can_upgrade(id)
 	if why != "":
 		toast(why, Art.palette.get("danger", Color.RED))
+		Audio.play("deny")
 		return why
 	gold -= upgrade_price(id)
 	hero.train[id] = upgrade_rank(id) + 1
@@ -2484,13 +2516,13 @@ func _tick_wave(dt: float) -> void:
 		elif s.get("captain", false):
 			e.make_captain()
 			captain = e
-			fx("teleport", {"pos": e.pos})
+			fx("teleport", {"pos": e.pos, "snd": "portal"})
 			toast(L.f("%s leads the wave!", [e.shown_name()]), Art.palette.get("gold", Color.GOLD))
 		else:
 			_roll_elite(e)
 		if e.is_boss:
 			Game.crumb("boss spawn %s #%d" % [e.kind, e.twin_index])
-			fx("teleport", {"pos": e.pos})
+			fx("teleport", {"pos": e.pos, "snd": "portal"})
 			shake(0.4)
 		alive_n += 1
 	if spawn_queue.is_empty() and alive_n == 0 and wave_time > 1.5:
@@ -2517,14 +2549,14 @@ func _start_depth() -> void:
 	var info := wave_info()
 	banner_requested.emit("Depth %d" % Delve.depth_of(wave), Delve.depth_name(wave))
 	schedule(2.6, toast.bind(String(info.get("desc", "")), Art.palette.get("gold", Color.GOLD)))
-	Audio.play("wave")
+	Audio.play("stairs")
 
 
 ## The wave dragged on: everything still alive hits harder and moves faster.
 func _enrage() -> void:
 	pit_enraged = true
 	shake(0.5)
-	Audio.play("boss")
+	Audio.play("roar")
 	banner_requested.emit("The Pit grows restless", "Enemies are enraged! Finish them fast")
 	for e in enemies:
 		if e.alive:
@@ -2544,7 +2576,7 @@ func start_echo(step: Dictionary) -> void:
 			e.set_tint(Color(0.75, 0.85, 1.25))
 			e.twin_index = 1
 		echoes.append(e)
-		fx("teleport", {"pos": e.pos})
+		fx("teleport", {"pos": e.pos, "snd": "portal"})
 	boss_title = step["title"]
 	shake(0.6)
 	Audio.play("boss")
@@ -2589,6 +2621,7 @@ func _wave_cleared() -> void:
 	if wave >= DB.TOTAL_WAVES and not cfg.get("endless", false):
 		banner_requested.emit("Victory!", "The Undercroft is silent" if delve else "The Pit is silent")
 		phase = "victory_wait"
+		Audio.play("clear")
 		schedule(2.5, _end_run.bind("victory"))
 		return
 	if wave == DB.TOTAL_WAVES:

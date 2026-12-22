@@ -155,7 +155,7 @@ func _shift() -> void:
 	var c: Color = info()["color"]
 	run.banner_requested.emit("The weather turns", L.f("{from} gives way to {to}", {"from": L.t(from), "to": L.t(display_name())}))
 	run.schedule(1.8, run.toast.bind(String(info()["desc"]), c))
-	Audio.play("wave")
+	Audio.play("thunder" if id == "storm" else "cast")
 
 
 func _drift(dt: float) -> void:
@@ -197,9 +197,9 @@ func _strike(p: Vector3) -> void:
 	var r := DB.LIGHTNING_R
 	if vis and vis.has_method("lightning"):
 		vis.lightning(p)
-	run.fx("explosion", {"pos": p, "radius": r, "color": Color(0.55, 0.75, 1.0)})
+	run.fx("explosion", {"pos": p, "radius": r, "color": Color(0.55, 0.75, 1.0), "snd": "zap"})
 	run.shake(0.35)
-	Audio.play("slam")
+	run.sfx("thunder", p)
 	var foe_dmg := 70.0 * DB.hp_mult(run.wave)
 	for e in run.enemies_in_radius(p, r):
 		run.damage(e, foe_dmg * (0.4 if e.is_boss else 1.0), null, "Lightning", "pure", {"color": Color(0.6, 0.8, 1.0)})

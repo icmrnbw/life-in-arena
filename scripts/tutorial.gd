@@ -172,7 +172,7 @@ func _go(i: int) -> void:
 		"captain":
 			_spawn_captain()
 		"done":
-			Audio.play("victory")
+			Audio.play("clear")
 	_flash_panel()
 
 

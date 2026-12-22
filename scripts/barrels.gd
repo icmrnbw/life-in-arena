@@ -390,7 +390,7 @@ func smash(b: Barrel, _src: Unit = null, fuse := DB.KEG_FUSE) -> void:
 	if run.hero.atk_target == b:
 		run.hero.atk_target = null
 	run.fx("death_burst", {"pos": b.pos, "size": 1.1, "color": WOOD})
-	Audio.play("hit")
+	run.sfx("barrel", b.pos)
 	if b.keg:
 		b.lit = true
 		run.fx_timed("telegraph_circle", {"pos": b.pos, "radius": DB.KEG_RADIUS, "duration": fuse, "color": KEG_GLOW}, fuse)
@@ -425,9 +425,8 @@ func _explode(b: Barrel) -> void:
 	var p := b.pos
 	var r := DB.KEG_RADIUS
 	run.fx("death_burst", {"pos": p, "size": r * 2.0, "color": KEG_GLOW})
-	run.fx("slam", {"pos": p, "radius": r})
+	run.fx("slam", {"pos": p, "radius": r, "snd": "explode"})
 	run.shake(0.55)
-	Audio.play("boss")
 	for e in run.enemies.duplicate():
 		if e.alive and not e.untargetable and _flat(e.pos - p).length() <= r + e.radius:
 			var amt: float = e.max_hp * (0.04 if e.is_boss else 0.5) + 60.0 * DB.dmg_mult(run.wave)

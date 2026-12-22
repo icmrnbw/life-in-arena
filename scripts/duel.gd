@@ -113,7 +113,7 @@ func accept() -> bool:
 	_spawn_rival()
 	Game.crumb("duel start vs " + String(offer["hero"]))
 	run.banner_requested.emit("Duel!", L.f("%s, level %d", [DB.HEROES[offer["hero"]]["name"], run.rival.level]))
-	Audio.play("boss")
+	Audio.play("gong")
 	return true
 
 
@@ -196,7 +196,7 @@ func finish(player_won: bool) -> void:
 			h.recalc()
 			run.fx("level_up", {"pos": h.pos})
 			run.banner_requested.emit("Duel won!", "+%d gold, +%d to all attributes" % [int(offer.get("gold", 0)), int(WIN_STATS)])
-		Audio.play("victory")
+		Audio.play("clear")
 	else:
 		record["lost"] = int(record["lost"]) + 1
 		if ladder():
@@ -206,7 +206,7 @@ func finish(player_won: bool) -> void:
 			run.banner_requested.emit("Defeated", L.f("Lives left: %d", [maxi(0, run.lives)]) if run.lives > 0 else "No lives remain")
 		else:
 			run.banner_requested.emit("Duel lost", "No harm done. The wave still waits")
-		Audio.play("defeat")
+		Audio.play("gong", 0.0, 0.75)
 
 
 func _back_to_camp() -> void:

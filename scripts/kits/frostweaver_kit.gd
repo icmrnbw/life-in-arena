@@ -113,7 +113,6 @@ func cast(slot: int, aim: Dictionary) -> bool:
 			var dmg := 55.0 + 40.0 * rank(0) + 1.1 * hero.int_v
 			for e in enemies_on_line(a, b, 1.4):
 				hit(e, dmg, "Ice Shard", 2)
-			Audio.play("orb")
 			return true
 		1:
 			var r: float = DB.SKILLS["frost_nova"]["radius"]
@@ -123,7 +122,6 @@ func cast(slot: int, aim: Dictionary) -> bool:
 				hit(e, dmg2, "Frost Nova", 2)
 				if e.alive:
 					stun(e, 1.0)
-			Audio.play("slam")
 			return true
 		2:
 			var p := clamp_point(aim.get("point", hero.pos + hero.facing * 6.0), DB.SKILLS["shatter"]["range"])
@@ -141,7 +139,7 @@ func cast(slot: int, aim: Dictionary) -> bool:
 
 func _shatter(p: Vector3) -> void:
 	var r: float = DB.SKILLS["shatter"]["radius"]
-	run.fx("explosion", {"pos": p, "radius": r, "color": ICE})
+	run.fx("explosion", {"pos": p, "radius": r, "color": ICE, "snd": "shatter"})
 	var base := 50.0 + 35.0 * rank(2) + 1.0 * hero.int_v
 	var spread := []
 	for e in run.enemies_in_radius(p, r):
@@ -156,7 +154,6 @@ func _shatter(p: Vector3) -> void:
 		for o in run.enemies_in_radius(sp, 2.5):
 			add_chill(o, 2)
 	run.shake(0.18)
-	Audio.play("slam")
 
 
 func basic_attack(target: Unit, dmg: float, crit: bool) -> bool:

@@ -167,6 +167,8 @@ static func shrink_to_fit(c: Control, center: Container) -> void:
 		var tree := c.get_tree()
 		for i in 3:
 			await tree.process_frame
+			if not is_instance_valid(c):   # closed again before it settled
+				return
 			fit.call())
 
 
@@ -1044,7 +1046,7 @@ static func delve_choice(data: Dictionary, on_pick: Callable) -> Control:
 			if done[0]:
 				return
 			done[0] = true
-			Audio.play("level_up")
+			Audio.play("relic")
 			on_pick.call(id))
 		row.add_child(b)
 	if int(data.get("reroll", 0)) > 0:

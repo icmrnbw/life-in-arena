@@ -257,7 +257,6 @@ func _slam_hit(center: Vector3, r: float, dmg: float) -> void:
 	set_state("attack")
 	run.fx("slam", {"pos": center, "radius": r})
 	run.shake(0.5)
-	Audio.play("slam")
 	for u in run.hero_side_targets():
 		var off := run._flat(u.pos - center)
 		if off.length() <= r + u.radius * 0.5:
@@ -354,7 +353,6 @@ func _volley(n: int, spread: float) -> void:
 		var d := base.rotated(Vector3.UP, a)
 		run.fire_projectile("boss_orb", pos + Vector3(0, 1.8, 0) + d * radius, null, d, 11.0, atk_dmg * 1.1, 1, self, display_name,
 			{"dtype": "magic", "life": 2.6, "hit_r": 0.6, "color": Color(0.8, 0.3, 1.0)})
-	Audio.play("orb")
 
 
 func _ring(n: int) -> void:
@@ -367,7 +365,6 @@ func _ring(n: int) -> void:
 		var d := Vector3(cos(a), 0, sin(a))
 		run.fire_projectile("boss_orb", pos + Vector3(0, 1.8, 0) + d * radius, null, d, 9.0, atk_dmg * 0.9, 1, self, display_name,
 			{"dtype": "magic", "life": 2.8, "hit_r": 0.6})
-	Audio.play("orb")
 
 
 func _summon_adds(add_kind: String, n: int) -> void:
@@ -382,7 +379,8 @@ func _summon_adds(add_kind: String, n: int) -> void:
 		e.gold_val *= 0.5
 		e.xp_val *= 0.5
 		adds.append(e)
-		run.fx("teleport", {"pos": p})
+		run.fx("teleport", {"pos": p, "snd": "portal"})
+	run.sfx("roar", pos)
 	run.toast(L.f("%s calls for aid!", [shown_name()]), Art.palette.get("danger", Color.RED))
 
 
@@ -407,7 +405,7 @@ func _tick_beam(dt: float) -> void:
 			var d0: Vector3 = Vector3(cos(beam["ang"]), 0, sin(beam["ang"]))
 			beam["fx"] = run.fx("beam", {"from": pos + Vector3(0, 1.5, 0), "to": pos + d0 * beam["length"] + Vector3(0, 1.0, 0), "width": beam["width"], "duration": beam["t"]})
 			beam["hz"] = run.add_hazard({"type": "line", "from": pos, "to": pos + d0 * beam["length"], "width": beam["width"] + 1.5, "t": beam["t"]})
-			Audio.play("beam")
+			run.sfx("beam", pos)
 		return
 	beam["t"] -= dt
 	beam["ang"] += beam["speed"] * dt
@@ -487,6 +485,7 @@ func _warden_phase() -> void:
 		base_speed = float(data["speed"]) * (1.0 + 0.1 * phase)
 		run.fx("level_up", {"pos": pos})
 		run.shake(0.7)
+		Audio.play("roar")
 		run.banner_requested.emit("The Warden enrages", "Phase %d" % phase)
 		set_state("cast", true)
 		run.schedule(2.2, run.arena.crumble)
@@ -529,4 +528,5 @@ func return_from_gauntlet() -> void:
 	pattern_t = 2.0
 	run.fx("level_up", {"pos": pos})
 	run.shake(0.6)
+	Audio.play("roar")
 	run.banner_requested.emit("The Warden returns", "Finish him!" if run.gauntlet_i >= DB.GAUNTLET.size() else "")

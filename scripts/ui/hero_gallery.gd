@@ -425,7 +425,7 @@ func _fill_skins() -> void:
 	act.disabled = skin_id == eq or not own
 	act.pressed.connect(func():
 		if Skins.equip(hero_id, skin_id):
-			Audio.play("level_up")
+			Audio.play("cast_steel")
 			_rebuild_tab())
 	_content.add_child(act)
 

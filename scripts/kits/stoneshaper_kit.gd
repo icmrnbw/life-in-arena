@@ -122,7 +122,6 @@ func _quake() -> bool:
 			e.apply_slow(0.3, 2.0)
 			launch(e, e.pos - hero.pos, 8.0)
 	run.shake(0.3)
-	Audio.play("slam")
 	return true
 
 
@@ -172,7 +171,7 @@ func _tick_boulder(dt: float) -> void:
 				run.damage(e, boulder["dmg"] * 0.5, hero, "Avalanche", "phys", {"color": SAND})
 				launch(e, e.pos - b, 12.0)
 		run.shake(0.4)
-		Audio.play("slam")
+		run.sfx("slam", b)
 		if n and n.alive:
 			run.remove_ally(n, false)
 		boulder = {}

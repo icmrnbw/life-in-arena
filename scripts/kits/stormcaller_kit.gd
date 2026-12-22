@@ -107,7 +107,6 @@ func cast(slot: int, aim: Dictionary) -> bool:
 				static_v = 0.0
 				run.toast("Overload!", VIOLET)
 			chain(t, hero.pos + Vector3(0, 1.4, 0), dmg, jumps, 0.08, "Chain Lightning", 0.0 if over else 7.0)
-			Audio.play("beam")
 			return true
 		1:
 			var d2 := aim_dir(aim)
@@ -115,12 +114,11 @@ func cast(slot: int, aim: Dictionary) -> bool:
 			var p := hero.pos + d2 * 0.8
 			balls.append({"pos": p, "dir": d2, "t": 2.4, "tick": 0.0,
 				"fx": run.fx("buff_aura", {"pos": p + Vector3(0, 1.0, 0), "radius": 0.9, "color": BOLT})})
-			Audio.play("orb")
 			return true
 		2:
 			var p2 := clamp_point(aim.get("point", hero.pos + hero.facing * 5.0), DB.SKILLS["storm_step"]["range"])
 			step = {"from": hero.pos, "to": p2, "t": 0.0, "dur": 0.15}
-			run.fx("teleport", {"pos": hero.pos, "color": BOLT})
+			run.fx("teleport", {"pos": hero.pos, "color": BOLT, "snd": ""})
 			return true
 		3:
 			storm_t = 8.0
@@ -155,7 +153,6 @@ func override_motion(dt: float) -> bool:
 			if e.alive:
 				stun(e, 0.8)
 		step = {}
-		Audio.play("beam")
 	return true
 
 
@@ -205,7 +202,7 @@ func tick(dt: float) -> void:
 					add_static(1.0)
 			if b["t"] <= 0.0:
 				run.fx_stop(b["fx"])
-				run.fx("explosion", {"pos": b["pos"], "radius": 2.5, "color": BOLT})
+				run.fx("explosion", {"pos": b["pos"], "radius": 2.5, "color": BOLT, "snd": "zap"})
 				for e in run.enemies_in_radius(b["pos"], 2.5):
 					run.damage(e, 60.0 + 40.0 * rank(1) + 1.0 * hero.int_v, hero, "Ball Lightning", "magic", {"color": BOLT})
 			else:

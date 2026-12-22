@@ -87,7 +87,6 @@ func cast(slot: int, aim: Dictionary) -> bool:
 			to = stop_at_pillars(hero.pos, to)
 			_throw(hero.pos, to, true, false)
 			hero.set_state("attack", true)
-			Audio.play("slash")
 			_sync_reach()
 			return true
 		1:
@@ -114,7 +113,6 @@ func cast(slot: int, aim: Dictionary) -> bool:
 				_throw(s["pos"], hero.pos, false, true)
 				run.fx_stop(s["fx"])
 			planted.clear()
-			Audio.play("slash")
 			return true
 		2:
 			var p: Vector3 = spear["pos"] if not spear.is_empty() else clamp_point(aim.get("point", hero.pos + hero.facing * 5.0), DB.SKILLS["vault"]["range"])
@@ -150,7 +148,6 @@ func _spin() -> void:
 		if e.alive:
 			shove(e, e.pos - hero.pos, 5.0)
 	hero.set_state("attack", true)
-	Audio.play("slash")
 
 
 func _land_spear(f: Dictionary) -> void:
@@ -227,7 +224,6 @@ func _land_leap() -> void:
 		if e.alive:
 			stun(e, 1.0)
 	run.shake(0.25)
-	Audio.play("slam")
 
 
 func tick(dt: float) -> void:

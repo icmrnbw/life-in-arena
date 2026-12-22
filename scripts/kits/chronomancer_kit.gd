@@ -68,7 +68,6 @@ func cast(slot: int, aim: Dictionary) -> bool:
 				hit(first, dmg * (1.3 if slowed else 1.0), "Time Bolt", {"crit": slowed})
 				if first.alive:
 					first.apply_slow(0.5, 2.0)
-			Audio.play("orb")
 			return true
 		1:
 			var p := clamp_point(aim.get("point", hero.pos + hero.facing * 6.0), DB.SKILLS["stasis_field"]["range"])
@@ -114,7 +113,6 @@ func _rewind() -> void:
 	hero.pull_t = 0.0
 	hero.knock = Vector3.ZERO
 	run.fx("teleport", {"pos": hero.pos, "color": TIME})
-	Audio.play("teleport")
 
 
 func _release(e: Unit, s: Dictionary) -> void:

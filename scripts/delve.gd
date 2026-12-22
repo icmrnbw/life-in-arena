@@ -53,6 +53,9 @@ const VENT_HERO := 0.04          # fire vents burn every 0.25 s while they blaze
 const VENT_FOE := 0.1
 const TRAP_WARN := 0.75
 const VAULT_BURSTS := 3
+const VAULT_WARN := 1.2          # seconds between the bars falling and the first burst
+const VAULT_BREATH := 0.6        # a pause after a burst is dead
+const TICK := 0.2                # rooms, packs, props and the vault are checked this often
 
 var run: Run
 var active := false              # a depth is built (wave phase)
@@ -794,7 +797,7 @@ func _place_props() -> void:
 				for c in _vault_corr:
 					if r.grow(1).has_point(c) and not r.has_point(c) and not is_solid(c):
 						doors.append(c)
-				vault = {"room": ri, "rect": r, "doors": doors, "state": "idle", "burst": 0, "units": [], "bars": null,
+				vault = {"room": ri, "rect": r, "doors": doors, "state": "idle", "burst": 0, "wait": 0.0, "units": [], "bars": null,
 					"chest": {"pos": cell_pos(_open_near(_center(r))), "node": null}}
 		# every room but the start and the lair has a beacon brazier to light
 		if rm["kind"] not in ["start", "lair"]:
@@ -875,7 +878,7 @@ func light_room(i: int, announce := true) -> void:
 	if announce:
 		var td: Dictionary = DelveLore.tier(depth)
 		run.fx("ring_burst", {"pos": rm["beacon"], "radius": 4.0, "color": td["light"]})
-		Audio.play("teleport")
+		run.sfx("cast_fire", rm["beacon"], -2.0)
 		run.hint_once("delve_light", "Room lit! Foes standing in the light are Exposed and take 20% more damage.")
 
 
@@ -982,7 +985,7 @@ func tick(dt: float) -> void:
 	var h := run.hero
 	_traps_tick(dt)
 	if _t <= 0.0:
-		_t = 0.2
+		_t = TICK
 		if h.alive and not h.dead:
 			for pk in packs:
 				if pk["awake"]:
@@ -1051,7 +1054,7 @@ func _open_lair() -> void:
 				e.set_tint(Color(0.75, 0.85, 1.25))
 				e.twin_index = 1
 			guardians.append(e)
-			run.fx("teleport", {"pos": e.pos})
+			run.fx("teleport", {"pos": e.pos, "snd": "portal"})
 		run.boss_title = boss_title(wave)
 		run.banner_requested.emit("The lair", L.f("Boss: %s", [L.t(run.boss_title)]))
 		run.schedule(2.6, run.toast.bind(DB.BOSS_HINTS.get(home, ""), Art.palette.get("gold", Color.GOLD)))
@@ -1064,7 +1067,7 @@ func _open_lair() -> void:
 		e.xp_val *= REWARD
 		run.captain = e
 		guardians.append(e)
-		run.fx("teleport", {"pos": e.pos})
+		run.fx("teleport", {"pos": e.pos, "snd": "portal"})
 		run.banner_requested.emit("The lair", L.f("%s guards the way down", [e.shown_name()]))
 		Audio.play("wave")
 	for pk in packs:
@@ -1080,7 +1083,6 @@ func _props(h: Hero) -> void:
 			h.mana = minf(h.max_mana, h.mana + h.max_mana * WELL_HEAL)
 			run.fx("fountain_heal", {"pos": wl["pos"]})
 			run.toast("The ember well restores you", Art.palette.get("heal", Color.GREEN))
-			Audio.play("teleport")
 			var glow = wl["node"]
 			if glow is Node3D and is_instance_valid(glow):
 				(glow as Node3D).visible = false   # the well goes dark
@@ -1089,9 +1091,8 @@ func _props(h: Hero) -> void:
 			ch["opened"] = true
 			var g := int(ch["gold"])
 			run.add_gold(g)
-			run.fx("gold", {"pos": ch["pos"] + Vector3(0, 1.5, 0), "amount": g})
+			run.fx("gold", {"pos": ch["pos"] + Vector3(0, 1.5, 0), "amount": g, "snd": "chest"})
 			run.toast(L.f("Treasure! +%d gold", [g]), Art.palette.get("gold", Color.GOLD))
-			Audio.play("clear")
 			_open_lid(ch["node"])
 	for i in rooms.size():
 		var rm: Dictionary = rooms[i]
@@ -1127,7 +1128,7 @@ func _use_shrine(sh: Dictionary, h: Hero) -> void:
 	run.fx("ring_burst", {"pos": sh["pos"], "radius": 3.0, "color": sd["color"]})
 	run.fx("buff_aura", {"pos": h.pos, "color": sd["color"]})
 	run.banner_requested.emit(sd["name"], sd["desc"])
-	Audio.play("level_up")
+	Audio.play("shrine")
 	var n = sh["node"]
 	if n is Node3D and is_instance_valid(n):
 		var g := (n as Node3D).get_node_or_null("Glow")
@@ -1199,7 +1200,7 @@ func _traps_tick(dt: float) -> void:
 				# the bot (and the danger area) know a strike is coming
 				tr["hz"] = run.add_hazard({"type": "line", "from": tr["from"], "to": tr["to"], "width": CELL, "t": TRAP_WARN + strike})
 			if st == "strike" and near:
-				Audio.play("hit")
+				run.sfx("shot_fire" if tr["kind"] == "vent" else "trap", tr["to"], -4.0)
 		if st != "strike":
 			continue
 		tr["tick"] -= dt
@@ -1252,16 +1253,25 @@ func _vault_tick(h: Hero) -> void:
 			if r.grow(-1).has_point(cell_of(h.pos)):
 				_seal_vault()
 		"sealed":
-			var any := false
-			for e in vault["units"]:
-				if e.alive:
-					any = true
-			if any:
+			if _vault_foes():
+				vault["wait"] = VAULT_BREATH
+				return
+			vault["wait"] = float(vault["wait"]) - TICK
+			if float(vault["wait"]) > 0.0:
 				return
 			if int(vault["burst"]) < VAULT_BURSTS:
 				_vault_burst()
 			else:
 				_open_vault()
+
+
+## Anything still alive that came out of the walls, or that split off / was summoned inside.
+func _vault_foes() -> bool:
+	var r: Rect2i = vault["rect"]
+	for e in run.enemies:
+		if e.alive and (e in vault["units"] or r.has_point(cell_of(e.pos))):
+			return true
+	return false
 
 
 func _log(ev: String) -> void:
@@ -1289,9 +1299,9 @@ func _seal_vault() -> void:
 	if Art.has_method("dungeon_vault_bars"):
 		Art.dungeon_vault_bars(self, true)
 	run.shake(0.4)
-	Audio.play("boss")
+	Audio.play("seal")
 	run.banner_requested.emit("The vault seals!", "Survive what crawls out of the walls")
-	run.schedule(1.2, _vault_burst)
+	vault["wait"] = VAULT_WARN
 
 
 func _vault_burst() -> void:
@@ -1338,7 +1348,7 @@ func _open_vault() -> void:
 		Art.dungeon_vault_bars(self, false)
 	_open_lid(vault["chest"]["node"])
 	run.fx("ring_burst", {"pos": vault["chest"]["pos"], "radius": 3.0, "color": Color(1.0, 0.8, 0.3)})
-	Audio.play("clear")
+	Audio.play("chest")
 	offer_relic(L.t("The vault is yours"), Callable())
 
 
