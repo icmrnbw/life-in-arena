@@ -298,9 +298,19 @@ static func _brazier(k: MK, c: Vector3, s: float, flames: Array) -> void:
 		var a := TAU * i / 3.0
 		k.spike(c + Vector3(cos(a) * 0.1, 0.6, sin(a) * 0.1) * s, c + Vector3(cos(a) * 0.45, 0.0, sin(a) * 0.45) * s, 0.06 * s, iron, -1, 4)
 	k.cyl(0.55 * s, 0.3 * s, 0.32 * s, c + Vector3(0, 1.2 * s, 0), bronze, Vector3.ZERO, -1, 10)
-	k.cyl(0.48 * s, 0.48 * s, 0.05 * s, c + Vector3(0, 1.34 * s, 0), coal, Vector3.ZERO, 2.2, 10)
+	_coals(k, c + Vector3(0, 1.34 * s, 0), 0.48 * s, coal)
 	flames.append([c + Vector3(0, 1.3 * s, 0), Vector2(1.0, 1.7) * s])
 	k.cur_aux = 1.0
+
+## A bowl of coals: a dim bed under glowing and burnt-out lumps (one bright disc burnt out to a white plate).
+static func _coals(k: MK, c: Vector3, r: float, hot: Color) -> void:
+	k.cyl(r, r, 0.05, c, hot.darkened(0.7), Vector3.ZERO, 1.0, 10)
+	for i in 9:
+		var a := i * 2.4
+		var rr := r * 0.84 * sqrt((i + 0.4) / 9.0)
+		var lit := i % 3 != 1
+		k.ball(r * 0.25, c + Vector3(cos(a) * rr, 0.02, sin(a) * rr), hot if lit else Color("2c2426"),
+			Vector3(1.0, 0.6, 1.0), Vector3(0, i * 40.0, 0), 1.1 if lit else -1.0, 6, 3)
 
 ## Plinths go into `k`; each shaft + top goes into its own MK in `out_mks` (local to the pillar's pivot,
 ## PILLAR_PIVOT above its base) and the index of its flame (-1 = none) into `out_flames`.
@@ -345,7 +355,7 @@ static func _pillars(k0: MK, flames: Array, lights: Array, out_mks: Array, out_f
 			k.cur_aux = 0.0
 			var top := c + Vector3(0, 0.8 + sh + 0.77, 0)
 			k.cyl(1.0, 0.6, 0.45, top + Vector3(0, 0.22, 0), bronze, Vector3.ZERO, -1, 10)
-			k.cyl(0.92, 0.92, 0.06, top + Vector3(0, 0.42, 0), rune, Vector3.ZERO, 2.0, 10)
+			_coals(k, top + Vector3(0, 0.42, 0), 0.92, rune)
 			flames.append([top + Vector3(0, 0.4, 0), Vector2(1.7, 2.6)])
 		lights.append(Vector4(pp.x, pp.y, 8.5, 0.75))
 		k.cur_aux = 0.0
@@ -595,7 +605,7 @@ static func _fountain_water(root: Node3D) -> void:
 	mist.emission_ring_axis = Vector3.UP; mist.emission_ring_radius = 1.2; mist.emission_ring_inner_radius = 0.9; mist.emission_ring_height = 0.05
 	mist.direction = Vector3.UP; mist.spread = 30; mist.gravity = Vector3(0, 0.3, 0)
 	mist.initial_velocity_min = 0.1; mist.initial_velocity_max = 0.4
-	mist.scale_amount_min = 0.3; mist.scale_amount_max = 0.6
+	mist.scale_amount_min = 0.5; mist.scale_amount_max = 0.9
 	mist.color_ramp = _ramp(Color(0.5, 0.9, 1.0, 0.25), Color(0.5, 0.9, 1.0, 0.0))
 	root.add_child(mist)
 
@@ -712,7 +722,7 @@ static func _flames(root: Node3D, flames: Array) -> MultiMesh:
 		sp.emission_points = pts
 		sp.direction = Vector3.UP; sp.spread = 25; sp.gravity = Vector3(0.2, 0.6, 0)
 		sp.initial_velocity_min = 0.6; sp.initial_velocity_max = 1.4
-		sp.scale_amount_min = 0.05; sp.scale_amount_max = 0.1
+		sp.scale_amount_min = 0.1; sp.scale_amount_max = 0.2
 		sp.color_ramp = _ramp(Color(1.0, 0.8, 0.4, 1.0), Color(1.0, 0.25, 0.05, 0.0))
 		root.add_child(sp)
 	return mm
@@ -728,7 +738,7 @@ static func _embers(root: Node3D) -> void:
 	e.direction = Vector3.UP; e.spread = 35
 	e.gravity = Vector3(0.15, 0.25, -0.05)
 	e.initial_velocity_min = 0.2; e.initial_velocity_max = 0.7
-	e.scale_amount_min = 0.03; e.scale_amount_max = 0.07
+	e.scale_amount_min = 0.1; e.scale_amount_max = 0.24
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.2, 0.8, 1.0])
 	g.colors = PackedColorArray([Color(1.0, 0.5, 0.1, 0.0), Color(1.0, 0.6, 0.2, 0.75), Color(1.0, 0.35, 0.05, 0.55), Color(1.0, 0.2, 0.0, 0.0)])
@@ -740,7 +750,7 @@ static func _embers(root: Node3D) -> void:
 		e.emission_box_extents = Vector3(30, 2.0, 36)
 		e.direction = Vector3.DOWN; e.spread = 20
 		e.gravity = Vector3(0.25, -0.5, 0.1)
-		e.scale_amount_min = 0.04; e.scale_amount_max = 0.09
+		e.scale_amount_min = 0.1; e.scale_amount_max = 0.22
 		g.colors = PackedColorArray([Color(0.8, 0.9, 1.0, 0.0), Color(0.85, 0.92, 1.0, 0.55), Color(0.8, 0.88, 1.0, 0.45), Color(0.7, 0.8, 1.0, 0.0)])
 	e.color_ramp = g
 	e.visibility_aabb = AABB(Vector3(-35, -5, -45), Vector3(70, 30, 90))
@@ -753,7 +763,7 @@ static func _embers(root: Node3D) -> void:
 	pit.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE; pit.emission_sphere_radius = 0.9
 	pit.direction = Vector3.UP; pit.spread = 15; pit.gravity = Vector3(0, 0.8, 0)
 	pit.initial_velocity_min = 0.6; pit.initial_velocity_max = 1.6
-	pit.scale_amount_min = 0.06; pit.scale_amount_max = 0.14
+	pit.scale_amount_min = 0.14; pit.scale_amount_max = 0.3
 	pit.color_ramp = _ramp(Color(1.0, 0.7, 0.3, 1.0), Color(1.0, 0.2, 0.0, 0.0))
 	if T.get("particles", "embers") == "snow":
 		pit.color_ramp = _ramp(Color(0.6, 0.9, 1.0, 1.0), Color(0.2, 0.5, 1.0, 0.0))
@@ -856,7 +866,7 @@ static func bonfire(parent: Node3D, c: Vector3) -> Node3D:
 	fire.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE; fire.emission_sphere_radius = 0.45
 	fire.direction = Vector3.UP; fire.spread = 14; fire.gravity = Vector3(0, 1.0, 0)
 	fire.initial_velocity_min = 0.6; fire.initial_velocity_max = 1.4
-	fire.scale_amount_min = 0.22; fire.scale_amount_max = 0.45
+	fire.scale_amount_min = 0.4; fire.scale_amount_max = 0.75
 	var sc_c := Curve.new(); sc_c.add_point(Vector2(0, 1)); sc_c.add_point(Vector2(1, 0.15))
 	fire.scale_amount_curve = sc_c
 	var fg := Gradient.new()
@@ -873,7 +883,7 @@ static func bonfire(parent: Node3D, c: Vector3) -> Node3D:
 	sp.direction = Vector3.UP; sp.spread = 22; sp.gravity = Vector3(0.25, 0.9, 0)
 	sp.initial_velocity_min = 1.2; sp.initial_velocity_max = 2.6
 	sp.tangential_accel_min = -0.6; sp.tangential_accel_max = 0.6
-	sp.scale_amount_min = 0.04; sp.scale_amount_max = 0.09
+	sp.scale_amount_min = 0.08; sp.scale_amount_max = 0.18
 	sp.color_ramp = _ramp(Color(1.0, 0.85, 0.45, 1.0), Color(1.0, 0.25, 0.05, 0.0))
 	sp.visibility_aabb = AABB(Vector3(-4, -1, -4), Vector3(8, 10, 8))
 	root.add_child(sp)

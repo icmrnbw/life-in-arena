@@ -544,8 +544,8 @@ static func _traps(dv: Delve, root: Node3D, lights: Array, td: Dictionary) -> vo
 			fire.gravity = Vector3(0, 2.0, 0)
 			fire.initial_velocity_min = 3.0
 			fire.initial_velocity_max = 5.5
-			fire.scale_amount_min = 0.35
-			fire.scale_amount_max = 0.7
+			fire.scale_amount_min = 0.5
+			fire.scale_amount_max = 1.0
 			fire.color_ramp = World._ramp(Color(1.0, 0.8, 0.3, 1.0), Color(1.0, 0.15, 0.02, 0.0))
 			n.add_child(fire)
 		tr["node"] = n

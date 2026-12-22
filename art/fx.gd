@@ -226,8 +226,10 @@ func _particles(parent: Node3D, cfg: Dictionary) -> CPUParticles3D:
 	p.tangential_accel_max = cfg.get("tangent", 0.0)
 	p.damping_min = cfg.get("damp", 0.0)
 	p.damping_max = cfg.get("damp", 0.0)
-	p.scale_amount_min = cfg.get("smin", 0.1)
-	p.scale_amount_max = cfg.get("smax", 0.2)
+	# a soft dot shows about half its width, so sparks get twice theirs
+	var k := 2.0 if mk == "quad" and float(cfg.get("smax", 0.2)) < 0.4 else 1.0
+	p.scale_amount_min = cfg.get("smin", 0.1) * k
+	p.scale_amount_max = cfg.get("smax", 0.2) * k
 	if cfg.get("grow", false):
 		p.scale_amount_curve = _grow_curve()
 	elif cfg.get("shrink", true):
@@ -243,10 +245,20 @@ func _particles(parent: Node3D, cfg: Dictionary) -> CPUParticles3D:
 	p.emitting = true
 	return p
 
+## Light is added to whatever is behind it, so the pale colours (frost, lightning, sun) burn out to one white patch
+## that hides the fight. They get a deeper hue and less strength; the deep colours stay as they are.
+static func _hue(c: Color) -> Color:
+	return Color.from_hsv(c.h, maxf(c.s, minf(c.s * 1.6, 0.62)), c.v, c.a) if c.s > 0.05 else c
+
+static func _strength(c: Color) -> float:
+	return clampf(0.58 / maxf(c.get_luminance(), 0.05), 0.6, 1.0)
+
 func _sprite(parent: Node3D, c: Color, c2: Color, size: float, intensity := 2.0, mode := 0, y := 0.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _mesh("quad")
-	var m := SH.new_add_mat(c, c2, mode, intensity, true)
+	# keep the core tinted: at full strength with a near-white core every burst was the same white ball
+	c = _hue(c)
+	var m := SH.new_add_mat(c, c2.lerp(c, 0.4), mode, intensity * 0.7 * _strength(c), true)
 	mi.material_override = m
 	mi.scale = Vector3(size, size, size)
 	mi.position = Vector3(0, y, 0)
@@ -258,6 +270,10 @@ func _decal(parent: Node3D, mode: int, sx: float, sz: float, c: Color, c2: Color
 	var mi := MeshInstance3D.new()
 	mi.mesh = _mesh("plane")
 	var m := SH.new_decal_mat(additive)
+	if additive:
+		c = _hue(c)
+		c2 = c2.lerp(c, 0.25)
+		intensity *= 0.72 * _strength(c)   # full strength burnt out to white
 	m.set_shader_parameter("mode", mode)
 	m.set_shader_parameter("color", c)
 	m.set_shader_parameter("color2", c2)
@@ -413,8 +429,8 @@ func projectile(kind: String) -> Node3D:
 	tr.initial_velocity_min = 0.0
 	tr.initial_velocity_max = 0.4
 	tr.gravity = tgrav
-	tr.scale_amount_min = size * 1.1
-	tr.scale_amount_max = size * 1.6
+	tr.scale_amount_min = size * 1.8
+	tr.scale_amount_max = size * 2.6
 	tr.scale_amount_curve = _shrink_curve()
 	tr.color_ramp = _ramp(trail)
 	tr.visibility_aabb = AABB(Vector3(-30, -10, -30), Vector3(60, 20, 60))
@@ -619,7 +635,8 @@ func _death_burst_lite(o: Dictionary, root: Node) -> FxNode:
 func _column(n: Node3D, c: Color, c2: Color, r: float, h: float, intensity := 2.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = _mesh("column")
-	mi.material_override = SH.new_add_mat(c, c2, 3, intensity)
+	c = _hue(c)
+	mi.material_override = SH.new_add_mat(c, c2.lerp(c, 0.3), 3, intensity * 0.75 * _strength(c))
 	mi.scale = Vector3(r * 2.0, h, r * 2.0)
 	mi.position = Vector3(0, h * 0.5, 0)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -688,27 +705,34 @@ func _gold(o: Dictionary, root: Node) -> FxNode:
 			coin.scale = Vector3.ONE * (1.0 - (k - 0.7) / 0.3)
 	return n
 
+## Where numbers go when their own spot is taken, in label sizes: up first, then to the sides.
+const NUM_SPOTS := [Vector2(0, 0), Vector2(0, -1), Vector2(1, 0), Vector2(-1, 0), Vector2(1, -1), Vector2(-1, -1),
+	Vector2(0, -2), Vector2(1, -2), Vector2(-1, -2), Vector2(2, 0), Vector2(-2, 0), Vector2(2, -1), Vector2(-2, -1),
+	Vector2(0, -3), Vector2(1, -3), Vector2(-1, -3), Vector2(2, -2), Vector2(-2, -2), Vector2(0, 1), Vector2(1, 1), Vector2(-1, 1)]
+
 func _damage_number(o: Dictionary, root: Node) -> FxNode:
 	var p := _v(o, "pos")
 	p.y = (p.y + 0.6) if p.y > 0.5 else 2.1
-	p.x += randf_range(-0.35, 0.35)
 	var crit: bool = bool(o.get("crit", false))
 	var amount := _f(o, "amount", 0.0)
 	var c := _c(o, "color", Color(1.0, 0.55, 0.15) if crit else Color(1.0, 0.97, 0.9))
-	var n := _node(root, "damage_number", p)
-	n.free_after = 0.95
 	var txt := str(int(round(amount)))
 	if crit:
 		txt += "!"
 	if o.has("text"):
 		txt = L.t(str(o["text"]))
-	var l := _label(n, txt, c, 96 if crit else 64)
-	# constant on-screen size (~44 px tall at 1080p, crits ~66 px) regardless of camera zoom
+	var n := _node(root, "damage_number", p)
+	n.free_after = 0.95
+	var l := _label(n, txt, c, 72 if crit else 52)
+	# constant on-screen size (~36 px tall at 1080p, crits ~50 px) regardless of camera zoom
 	l.fixed_size = true
-	l.pixel_size = 0.00073  # digits ~= font_size * 0.69 px at 1080p with a 45 deg fov
-	l.outline_size = 22 if crit else 16
+	l.pixel_size = 0.00073
+	l.outline_size = 18 if crit else 14
 	l.outline_modulate = Color(0.04, 0.02, 0.01, 1.0)
-	var drift := randf_range(-0.4, 0.4)
+	var cam := root.get_viewport().get_camera_3d() if root and root.is_inside_tree() else null
+	if cam:
+		_free_spot(n, l, cam)
+	var drift := randf_range(-0.1, 0.1)
 	n.update = func(node: FxNode, _dt: float) -> void:
 		var k := node.t
 		var pop := 1.0 + (0.6 if crit else 0.35) * (1.0 - clampf(k / 0.14, 0.0, 1.0))
@@ -718,8 +742,36 @@ func _damage_number(o: Dictionary, root: Node) -> FxNode:
 		l.position = Vector3(drift * k, k * 1.3 - k * k * 0.5, 0)
 		var a := 1.0 - smoothstep(0.6, 0.95, k)
 		l.modulate.a = a
-		l.outline_modulate.a = a * 0.95
+		l.outline_modulate.a = a
 	return n
+
+## Moves a new number to the nearest place on the screen that no other number covers. They all rise at the same
+## pace, so a gap stays a gap.
+func _free_spot(n: FxNode, l: Label3D, cam: Camera3D) -> void:
+	if cam.is_position_behind(n.global_position):
+		return
+	var em := l.font_size * l.pixel_size * cam.get_viewport().get_visible_rect().size.y / (2.0 * tan(deg_to_rad(cam.fov * 0.5)))
+	var f := ThemeDB.fallback_font
+	var size := Vector2(f.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 100).x * em / 100.0 + em * 0.24, em * 0.98)
+	var taken: Array[Rect2] = []
+	for x in _live_list("damage_number"):
+		var other := x as FxNode
+		if other == n or not other.data.has("box") or other.t > 0.7:
+			continue
+		var b: Rect2 = other.data["box"]
+		var lift := cam.unproject_position(other.global_position + Vector3(0, other.t * 1.3 - other.t * other.t * 0.5, 0)).y - b.get_center().y
+		b.position.y += lift
+		taken.append(b)
+	var mid := cam.unproject_position(n.global_position)
+	var best := Rect2(mid - size * 0.5, size)
+	for s in NUM_SPOTS:
+		var r := Rect2(mid + s * size - size * 0.5, size)
+		if not taken.any(func(t: Rect2) -> bool: return t.intersects(r)):
+			best = r
+			break
+	n.data["box"] = best
+	var depth := (n.global_position - cam.global_position).dot(-cam.global_basis.z)
+	n.global_position = cam.project_position(best.get_center(), depth)
 
 func _teleport(o: Dictionary, root: Node) -> FxNode:
 	var p := _v(o, "pos"); p.y = 0.0
@@ -767,7 +819,8 @@ func _slip_trail(o: Dictionary, root: Node) -> FxNode:
 	var tc := o.has("color")
 	var rib := MeshInstance3D.new()
 	rib.mesh = _mesh("plane")
-	var m := SH.new_add_mat(c, c.lerp(Color.WHITE, 0.5) if tc else Color(0.75, 0.6, 1.0), 2, 1.3)
+	c = _hue(c)
+	var m := SH.new_add_mat(c, c.lerp(Color.WHITE, 0.4) if tc else Color(0.75, 0.6, 1.0), 2, 1.3 * _strength(c))
 	m.set_shader_parameter("len", a.distance_to(b))
 	rib.material_override = m
 	rib.transform = _line_xform(a, b, 1.0, 0.9)
@@ -1230,9 +1283,10 @@ func _beam(o: Dictionary, root: Node) -> FxNode:
 	n.duration = _f(o, "duration", 3.0)
 	n.fade_time = 0.25
 	var c := _c(o, "color", Color(0.55, 0.85, 1.0))
-	var c2 := c.lerp(Color.WHITE, 0.55) if o.has("color") else Color(0.75, 0.95, 1.0)
-	var m := SH.new_add_mat(c, c2, 2, 1.7)
-	var mg := SH.new_add_mat(c * 0.8, c2.lerp(c, 0.4), 2, 0.7)
+	c = _hue(c)
+	var c2 := c.lerp(Color.WHITE, 0.45) if o.has("color") else Color(0.75, 0.95, 1.0)
+	var m := SH.new_add_mat(c, c2, 2, 1.5 * _strength(c))
+	var mg := SH.new_add_mat(c * 0.8, c2.lerp(c, 0.4), 2, 0.6 * _strength(c))
 	n.mats.append(m); n.mats.append(mg)
 	var q1 := MeshInstance3D.new(); q1.mesh = _mesh("plane"); q1.material_override = m; n.add_child(q1)
 	var q2 := MeshInstance3D.new(); q2.mesh = _mesh("plane"); q2.material_override = m; n.add_child(q2)
@@ -1268,8 +1322,8 @@ func _beam(o: Dictionary, root: Node) -> FxNode:
 		if op.has("width"):
 			src.scale = Vector3.ONE * ww * 1.4; hit.scale = Vector3.ONE * ww * 1.2
 		if op.has("color"):
-			var cc := _c(op, "color", c)
-			var cc2 := cc.lerp(Color.WHITE, 0.55)
+			var cc := _hue(_c(op, "color", c))
+			var cc2 := cc.lerp(Color.WHITE, 0.45)
 			m.set_shader_parameter("color", cc); m.set_shader_parameter("color2", cc2)
 			mg.set_shader_parameter("color", cc * 0.8); mg.set_shader_parameter("color2", cc2.lerp(cc, 0.4))
 			for sm in [src.material_override, hit.material_override]:
@@ -1479,22 +1533,24 @@ func _explosion(o: Dictionary, root: Node) -> FxNode:
 	var c := _c(o, "color", Color(1.0, 0.5, 0.12))
 	var n := _node(root, "explosion", p)
 	n.free_after = 1.8
-	var fire := _particles(n, {"amount": 26, "life": 0.6, "radius": r * 0.25, "vmin": r * 1.2, "vmax": r * 2.6, "dir": Vector3.UP, "spread": 80.0, "damp": r * 2.0,
-		"gravity": Vector3(0, 2.0, 0), "smin": r * 0.4, "smax": r * 0.7, "color": c.lerp(Color(1, 0.95, 0.6), 0.4), "mid": 0.35})
+	var hot := _hue(c).lerp(Color(1.0, 0.95, 0.85), 0.15)
+	hot.a = 0.75 * _strength(c)
+	var fire := _particles(n, {"amount": 22, "life": 0.6, "radius": r * 0.25, "vmin": r * 1.2, "vmax": r * 2.6, "dir": Vector3.UP, "spread": 80.0, "damp": r * 2.0,
+		"gravity": Vector3(0, 2.0, 0), "smin": r * 0.2, "smax": r * 0.42, "color": hot, "mid": 0.35})
 	fire.position.y = 0.5
 	_particles(n, {"amount": 10, "life": 1.3, "mat": "mix", "radius": r * 0.3, "vmin": r * 0.5, "vmax": r * 1.2, "dir": Vector3.UP, "spread": 60.0, "damp": 1.5,
 		"gravity": Vector3(0, 1.0, 0), "smin": r * 0.35, "smax": r * 0.7, "grow": true, "color": Color(0.14, 0.11, 0.1, 0.6)}).position.y = 0.8
 	_particles(n, {"amount": 8, "life": 1.0, "mesh": "box", "mat": "debris", "radius": r * 0.2, "vmin": 4.0, "vmax": 7.0, "dir": Vector3.UP, "spread": 55.0,
 		"gravity": Vector3(0, -16, 0), "smin": 0.1, "smax": 0.2, "shrink": false, "fade": false, "color": Color(0.3, 0.24, 0.2)}).position.y = 0.4
-	var ring := _decal(n, 6, r * 2.2, r * 2.2, c, Color(1, 0.9, 0.6), true, 2.4)
+	var ring := _decal(n, 6, r * 2.2, r * 2.2, c, c.lerp(Color(1.0, 0.96, 0.88), 0.5), true, 2.2)
 	var scorch := _decal(n, 7, r * 1.6, r * 1.6, Color(0.2, 0.1, 0.05), c, false)
 	(scorch.material_override as ShaderMaterial).set_shader_parameter("fill", 1.0)
-	var fl := _sprite(n, c, Color(1, 0.95, 0.75), r * 2.2, 2.8, 0, 0.9)
+	var fl := _sprite(n, c, c.lerp(Color(1.0, 0.96, 0.88), 0.7), r * 1.8, 2.2, 0, 0.9)
 	n.update = func(node: FxNode, _dt: float) -> void:
 		var k := clampf(node.t / 0.35, 0.0, 1.0)
 		(ring.material_override as ShaderMaterial).set_shader_parameter("fill", sqrt(k))
 		_set_alpha(ring, 1.0 - k)
-		fl.scale = Vector3.ONE * r * 2.2 * lerpf(0.6, 1.3, clampf(node.t / 0.15, 0.0, 1.0))
+		fl.scale = Vector3.ONE * r * 1.8 * lerpf(0.6, 1.3, clampf(node.t / 0.15, 0.0, 1.0))
 		_set_alpha(fl, 1.0 - clampf(node.t / 0.3, 0.0, 1.0))
 		(scorch.material_override as ShaderMaterial).set_shader_parameter("fill", 1.0 - clampf(node.t / 1.6, 0.0, 1.0))
 		_set_alpha(scorch, 1.0 - clampf((node.t - 1.1) / 0.7, 0.0, 1.0))
@@ -1506,8 +1562,8 @@ func _explosion_lite(o: Dictionary, root: Node) -> FxNode:
 	var c := _c(o, "color", Color(1.0, 0.5, 0.12))
 	var n := _node(root, "explosion", p)
 	n.free_after = 0.5
-	var ring := _decal(n, 6, r * 2.2, r * 2.2, c, Color(1, 0.9, 0.6), true, 2.4)
-	var fl := _sprite(n, c, Color(1, 0.95, 0.75), r * 2.0, 2.6, 0, 0.9)
+	var ring := _decal(n, 6, r * 2.2, r * 2.2, c, c.lerp(Color(1.0, 0.96, 0.88), 0.5), true, 2.2)
+	var fl := _sprite(n, c, c.lerp(Color(1.0, 0.96, 0.88), 0.7), r * 1.7, 2.0, 0, 0.9)
 	n.update = func(node: FxNode, _dt: float) -> void:
 		var k := clampf(node.t / 0.35, 0.0, 1.0)
 		(ring.material_override as ShaderMaterial).set_shader_parameter("fill", sqrt(k))

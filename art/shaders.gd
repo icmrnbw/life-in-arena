@@ -80,7 +80,7 @@ void fragment() {
 	float ao = mix(0.5, 1.0, clamp(UV2.y / (ao_height * 0.55), 0.0, 1.0)) * UV.y;
 	base *= ao;
 	base *= tint.rgb;
-	ALBEDO = mix(base, flash.rgb, flash.a * 0.65);
+	ALBEDO = mix(base, flash.rgb, flash.a * 0.55);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), rim_pow);
 	vec3 glow_em = vcol * UV.x * (glow_strength + glow_boost * 2.5) * (0.8 + 0.4 * n);
 	vec3 em = glow_em;
@@ -94,7 +94,7 @@ void fragment() {
 		ALBEDO *= max(dv, 0.1);
 		em = glow_em + (em - glow_em) * max(dv, 0.3);
 	}
-	em += flash.rgb * flash.a * 0.9;
+	em += flash.rgb * flash.a * 0.42;   // bright, but the figure still reads
 	if (dissolve > 0.001) {
 		float dn = n2 * 0.8 + n * 0.2;
 		if (dn < dissolve) { discard; }
@@ -745,6 +745,7 @@ static func mat(key: String) -> Material:
 			pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			pm.vertex_color_use_as_albedo = true
 			pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			pm.billboard_keep_scale = true   # else every particle is drawn as big as its quad: 1 m
 			pm.albedo_texture = glow_dot_tex()
 			pm.albedo_color = Color(2.2, 2.2, 2.2, 1.0)
 			pm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
@@ -756,6 +757,7 @@ static func mat(key: String) -> Material:
 			pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			pm.vertex_color_use_as_albedo = true
 			pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			pm.billboard_keep_scale = true   # else every particle is drawn as big as its quad: 1 m
 			pm.albedo_texture = glow_dot_tex()
 			pm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 			m = pm

@@ -46,7 +46,7 @@ func setup(run_node: Node) -> void:
 		base["sun"] = sun.light_color
 		base["sun_e"] = sun.light_energy
 	rain = _streaks(520, Color(0.72, 0.82, 1.0, 0.32), Vector2(0.035, 0.95))
-	splash = _parts(140, "add", Color(0.75, 0.85, 1.0, 0.55), 0.06, 0.12, 0.3)
+	splash = _parts(140, "add", Color(0.75, 0.85, 1.0, 0.4), 0.09, 0.17, 0.3)
 	splash.emission_box_extents = Vector3(17, 0.05, 12)
 	splash.direction = Vector3.UP
 	splash.spread = 30.0
@@ -54,25 +54,25 @@ func setup(run_node: Node) -> void:
 	splash.gravity = Vector3(0, -6, 0)
 	# Fog is light and patchy, not a wall: many faint stretched wisps low down plus a few big cloud banks
 	# sliding through the upper air, all drifting the same way so the clear gaps between them move.
-	mist = _parts(70, "mix", Color(0.88, 0.9, 0.95, 0.12), 2.4, 4.6, 11.0)
+	mist = _parts(70, "mix", Color(0.88, 0.9, 0.95, 0.12), 0.8, 1.5, 11.0)
 	(mist.mesh as QuadMesh).size = Vector2(2.4, 0.8)
 	mist.emission_box_extents = Vector3(22, 0.5, 17)
 	mist.spread = 25.0
 	mist.flatness = 1.0
 	mist.initial_velocity_min = 0.5; mist.initial_velocity_max = 1.1
 	mist.preprocess = 11.0
-	clouds = _parts(14, "mix", Color(0.92, 0.93, 0.97, 0.07), 7.0, 11.0, 16.0)
+	clouds = _parts(14, "mix", Color(0.92, 0.93, 0.97, 0.07), 1.0, 2.2, 16.0)
 	(clouds.mesh as QuadMesh).size = Vector2(1.8, 0.9)
 	clouds.emission_box_extents = Vector3(24, 1.2, 18)
 	clouds.spread = 15.0
 	clouds.flatness = 1.0
 	clouds.initial_velocity_min = 1.0; clouds.initial_velocity_max = 1.6
 	clouds.preprocess = 16.0
-	dust = _parts(160, "mix", Color(0.86, 0.74, 0.52, 0.32), 0.1, 0.32, 1.6)
+	dust = _parts(160, "mix", Color(0.86, 0.74, 0.52, 0.32), 0.25, 0.7, 1.6)
 	dust.emission_box_extents = Vector3(20, 1.2, 15)
 	dust.spread = 12.0
 	dust.initial_velocity_min = 9.0; dust.initial_velocity_max = 14.0
-	embers = _parts(120, "add", Color(1.0, 0.55, 0.15, 0.9), 0.07, 0.16, 3.2)
+	embers = _parts(120, "add", Color(1.0, 0.55, 0.15, 0.9), 0.14, 0.34, 3.2)
 	embers.emission_box_extents = Vector3(20, 0.5, 15)
 	embers.direction = Vector3(0.15, -1, 0.1)
 	embers.spread = 20.0
