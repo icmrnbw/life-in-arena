@@ -3,7 +3,11 @@ extends RefCounted
 ## UI helpers: theme access, palette colors, icons, small widget factories.
 
 static var _theme: Theme = null
+static var _theme_lang := ""
 static var _icons := {}
+
+## Thai and Arabic stack marks above and below the letters: their lines need more air than the main font's.
+const LINE_GAP := {"th": 5, "ar": 7}
 
 
 static func theme() -> Theme:
@@ -12,6 +16,11 @@ static func theme() -> Theme:
 		if Art.has_method("make_theme"):
 			t = Art.make_theme()
 		_theme = t if t is Theme else Theme.new()
+	if _theme_lang != L.lang:
+		_theme_lang = L.lang
+		var gap: int = LINE_GAP.get(L.lang, 0)
+		_theme.set_constant("line_spacing", "Label", 3 + gap)
+		_theme.set_constant("line_separation", "RichTextLabel", gap)
 	return _theme
 
 

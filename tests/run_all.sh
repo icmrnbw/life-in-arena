@@ -12,6 +12,8 @@ echo "== logic (headless)"
 timeout 400 godot --headless --path . res://tests/test_logic.tscn 2>&1 | filter $L/logic.log || rc=1
 echo "== regressions (headless)"
 timeout 600 godot --headless --path . res://tests/test_regressions.tscn 2>&1 | filter $L/regressions.log || rc=1
+echo "== release checks (headless)"
+timeout 600 godot --headless --path . res://tests/test_release.tscn 2>&1 | filter $L/release.log || rc=1
 echo "== allies and duels (headless)"
 timeout 900 godot --headless --path . res://tests/test_party.tscn 2>&1 | filter $L/party.log || rc=1
 echo "== flows + touch (xvfb, 2400x1080)"

@@ -55,10 +55,8 @@ static func d() -> Dictionary:
 static func load_profile() -> void:
 	_loaded = true
 	data = defaults()
-	if not FileAccess.file_exists(path):
-		return
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if parsed is Dictionary:
+	var parsed := _read(path)
+	if not parsed.is_empty():
 		for k in parsed:
 			if data.has(k) and typeof(data[k]) == TYPE_DICTIONARY and parsed[k] is Dictionary:
 				(data[k] as Dictionary).merge(parsed[k], true)
@@ -73,10 +71,40 @@ static func load_profile() -> void:
 
 
 static func save() -> void:
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(d(), " "))
-		f.close()
+	_write(path, JSON.stringify(d(), " "))
+
+
+## Saves go to a side file first and then take the old one's place, and the old one stays as "<name>.bak":
+## Android may kill the app at any moment, and half a file must never cost the player their progress.
+static func _write(p: String, text: String) -> void:
+	var tmp := p + ".tmp"
+	var f := FileAccess.open(tmp, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(text)
+	f.close()
+	if f.get_error() != OK and f.get_error() != ERR_FILE_EOF:   # disk full: keep what is there
+		return
+	if FileAccess.file_exists(p):
+		DirAccess.rename_absolute(p, p + ".bak")
+	DirAccess.rename_absolute(tmp, p)
+
+
+## The newest readable copy of a save: the file itself, else the one before it. {} when there is none.
+static func _read(p: String) -> Dictionary:
+	for q in [p, p + ".bak"]:
+		if not FileAccess.file_exists(q):
+			continue
+		var j := JSON.new()
+		if j.parse(FileAccess.get_file_as_string(q)) == OK and j.data is Dictionary:
+			return j.data
+	return {}
+
+
+static func _delete(p: String) -> void:
+	for q in [p, p + ".bak", p + ".tmp"]:
+		if FileAccess.file_exists(q):
+			DirAccess.remove_absolute(q)
 
 
 static func reset() -> void:
@@ -264,10 +292,7 @@ static func daily_today() -> Dictionary:
 
 # ---------------------------------------------------------------- the run in progress
 static func save_run(snap: Dictionary) -> void:
-	var f := FileAccess.open(run_path, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(snap))
-		f.close()
+	_write(run_path, JSON.stringify(snap))
 
 
 static func has_run() -> bool:
@@ -275,14 +300,11 @@ static func has_run() -> bool:
 
 
 static func load_run() -> Dictionary:
-	if not FileAccess.file_exists(run_path):
-		return {}
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(run_path))
-	if not (parsed is Dictionary) or int(parsed.get("version", 0)) != VERSION or not DB.HEROES.has(String(parsed.get("hero", ""))):
+	var parsed := _read(run_path)
+	if parsed.is_empty() or int(parsed.get("version", 0)) != VERSION or not DB.HEROES.has(String(parsed.get("hero", ""))):
 		return {}
 	return parsed
 
 
 static func clear_run() -> void:
-	if FileAccess.file_exists(run_path):
-		DirAccess.remove_absolute(run_path)
+	_delete(run_path)

@@ -6,6 +6,7 @@
   python3 tools/l10n.py todo <lang>    write the keys <lang> still lacks to locale/todo_<lang>.json
   python3 tools/l10n.py merge <lang> <file.json>   add translations from a file into locale/<lang>.json
   python3 tools/l10n.py fonts          subset the bundled Noto fonts to the glyphs the translations use
+                                       (sources: apt install fonts-noto-core fonts-noto-cjk)
 
 Keys are the English strings themselves. They are found in L.t()/L.f() calls, widget factories (UIK.label,
 UIK.button, ...), banners/toasts/hints, damage tags and the display fields of the data tables.
@@ -233,6 +234,22 @@ FONT_SRC = {
 PICKER = "English Español Português (Brasil) Français Deutsch Italiano Русский Türkçe Bahasa Indonesia Tiếng Việt ไทย العربية 日本語 한국어 简体中文 繁體中文"
 
 
+# Line height of Godot's built-in font (Open Sans), in em. Godot makes every line as tall as the tallest of a font and
+# ALL its fallbacks, so one tall fallback (Arabic: 1.37 + 0.74) stretches the text of every language.
+LINE = (1.069, 0.293)
+
+
+def even_metrics(font):
+    """Give a fallback font the main font's line height. Glyphs keep their size; Thai and Arabic get extra line
+    spacing in the theme instead (UIK.apply_script)."""
+    upm = font["head"].unitsPerEm
+    up, down = round(LINE[0] * upm), round(LINE[1] * upm)
+    font["hhea"].ascent, font["hhea"].descent, font["hhea"].lineGap = up, -down, 0
+    os2 = font["OS/2"]
+    os2.sTypoAscender, os2.sTypoDescender, os2.sTypoLineGap = up, -down, 0
+    os2.usWinAscent, os2.usWinDescent = up, down
+
+
 def fonts():
     from fontTools import subset
     from fontTools.ttLib import TTFont
@@ -252,6 +269,7 @@ def fonts():
         sub = subset.Subsetter(opts)
         sub.populate(text=text)
         sub.subset(font)
+        even_metrics(font)
         font.save(os.path.join(out_dir, name))
         print("%-18s %6.0f KB  (%d chars)" % (name, os.path.getsize(os.path.join(out_dir, name)) / 1024, len(set(text))))
 
