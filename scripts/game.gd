@@ -218,6 +218,8 @@ func _process(delta: float) -> void:
 	if _shot_dir != "" and DisplayServer.get_name() != "headless":
 		if _shot_every > 0.0:
 			_shot_t -= delta / maxf(0.01, Engine.time_scale)
+			if args.has("shots-only"):     # draw just before each shot: films run many times faster without a GPU
+				RenderingServer.render_loop_enabled = _shot_t < 0.4
 			if _shot_t <= 0.0:
 				_shot_t = _shot_every
 				screenshot()

@@ -18,6 +18,7 @@ var mana_label: Label
 var xp_bar: ProgressBar
 var level_label: Label
 var meter_bar: ProgressBar
+var meter_fill: StyleBoxTexture
 var meter_label: Label
 var meter_box: Control
 var wave_label: Label
@@ -133,6 +134,8 @@ func _apply_safe_area() -> void:
 const SLOT_PX := 84.0
 const BANNER_Y := 148.0   # below the wave line and the boss bar
 const BOSS_W := 420.0
+const BARS_W := 330.0
+const METER_BAR_W := 100.0
 const DUEL_W := 402.0
 const HINT_W := 800.0
 const HINT_LEN := 40      # longer texts need reading time: they queue up as hints
@@ -202,16 +205,16 @@ func _build_top_left() -> void:
 	bars.add_theme_constant_override("separation", 4)
 	bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_left.add_child(bars)
-	var hp_stack := _bar_with_label("HpBar", UIK.col("hp", Color(0.85, 0.23, 0.23)), Vector2(330, 28))
+	var hp_stack := _bar_with_label("HpBar", UIK.col("hp", Color(0.85, 0.23, 0.23)), Vector2(BARS_W, 28))
 	hp_bar = hp_stack[0]
 	hp_label = hp_stack[1]
 	bars.add_child(hp_stack[2])
-	var mana_stack := _bar_with_label("ManaBar", UIK.col("mana", Color(0.23, 0.48, 0.85)), Vector2(330, 20))
+	var mana_stack := _bar_with_label("ManaBar", UIK.col("mana", Color(0.23, 0.48, 0.85)), Vector2(BARS_W, 20))
 	mana_bar = mana_stack[0]
 	mana_label = mana_stack[1]
 	bars.add_child(mana_stack[2])
 	mana_stack[2].visible = not run.hero.data.get("no_mana", false)
-	xp_bar = UIK.bar("XpBar", UIK.col("xp", Color(0.65, 0.36, 0.88)), Vector2(330, 10))
+	xp_bar = UIK.bar("XpBar", UIK.col("xp", Color(0.65, 0.36, 0.88)), Vector2(BARS_W, 10))
 	bars.add_child(xp_bar)
 	meter_box = HBoxContainer.new()
 	meter_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -220,7 +223,10 @@ func _build_top_left() -> void:
 	meter_label = UIK.label("", "", 20, Color(1.0, 0.95, 0.86))
 	meter_label.add_theme_constant_override("outline_size", 7)
 	meter_label.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01))
-	meter_bar = UIK.bar("FlowBar", Color(0.45, 0.85, 1.0), Vector2(190, 15))
+	meter_bar = UIK.bar("MeterBar", Color.WHITE, Vector2(METER_BAR_W, 15))
+	meter_fill = UIK.theme().get_stylebox("fill", "MeterBar").duplicate()
+	meter_bar.add_theme_stylebox_override("fill", meter_fill)
+	meter_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # what the word leaves of the bars' width
 	meter_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	meter_box.add_child(meter_label)
 	meter_box.add_child(meter_bar)
@@ -404,17 +410,20 @@ func _build_top_center() -> void:
 	boss_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_box.add_theme_constant_override("separation", 2)
 	top_center.add_child(boss_box)
-	boss_label = UIK.label("", "", 20, UIK.col("danger", Color(1, 0.3, 0.3)).lightened(0.3))
-	boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	boss_label.add_theme_constant_override("outline_size", 6)
-	boss_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-	boss_box.add_child(boss_label)
 	boss_holder = Control.new()
-	boss_holder.custom_minimum_size = Vector2(BOSS_W, 24)
+	boss_holder.custom_minimum_size = Vector2(BOSS_W, 32)
 	boss_holder.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	boss_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	boss_box.add_child(boss_holder)
-	boss_bar = _trailed_bar(boss_holder, "BossBar", UIK.col("danger", Color(0.9, 0.2, 0.2)), Vector2(200, 24))
+	boss_bar = _trailed_bar(boss_holder, "BossBar", UIK.col("danger", Color(0.9, 0.2, 0.2)), Vector2(200, 32))
+	# the name goes on the bar: over the fight behind it no colour stays readable
+	boss_label = UIK.label("", "", 20, Color(1, 0.96, 0.9))
+	boss_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	boss_label.add_theme_constant_override("outline_size", 7)
+	boss_label.add_theme_color_override("font_outline_color", Color(0.16, 0.02, 0.02))
+	boss_holder.add_child(boss_label)
 	boss_box.visible = false
 
 
@@ -669,17 +678,28 @@ func _build_banner_toasts() -> void:
 	root.add_child(hint_pill)
 
 
-## How wide a text centred on the screen can be at this height before it runs into a block on the left or the right.
-func _room(top: float, bottom: float) -> float:
+## The free stretch at this height, from the block left of the screen's middle to the one right of it.
+func _span(top: float, bottom: float) -> Vector2:
 	var c := root.size.x * 0.5
-	var half := c - 16.0
-	for b in [top_left, preview_box, top_right, prep_box, minimap] + controls.skill_buttons:
-		if b == null or not b.is_visible_in_tree():
+	var free := Vector2(16.0, root.size.x - 16.0)
+	for b in [top_left, preview_box, top_right, prep_box, minimap] + controls.skill_buttons + controls.item_buttons:
+		# the item buttons keep their place: they show up the moment the hero leaves camp
+		if b == null or not b.is_visible_in_tree() and not b in controls.item_buttons:
 			continue
 		var r: Rect2 = b.get_global_rect()
 		if r.end.y > top and r.position.y < bottom:
-			half = minf(half, c - r.end.x if r.get_center().x < c else r.position.x - c)
-	return maxf(2.0 * half - 20.0, 300.0)
+			if r.get_center().x < c:
+				free.x = maxf(free.x, r.end.x + 10.0)
+			else:
+				free.y = minf(free.y, r.position.x - 10.0)
+	return free
+
+
+## How wide a text centred on the screen can be at this height before it runs into a block on the left or the right.
+func _room(top: float, bottom: float) -> float:
+	var free := _span(top, bottom)
+	var c := root.size.x * 0.5
+	return maxf(2.0 * minf(c - free.x, free.y - c), 300.0)
 
 
 ## The wave, what's left of it and the boss's name sit between the portrait and the gold: smaller letters where that is narrow.
@@ -789,7 +809,8 @@ func tick_hints(delta: float) -> void:
 		return
 	var h: Array = _hints.pop_front()
 	var floor_y := root.size.y + toast_box.offset_bottom - TOASTS_H   # above the item slots and the short toasts
-	var room := minf(HINT_W, _room(floor_y - 90.0, floor_y) - 32.0)
+	var free := _span(floor_y - 90.0, floor_y)
+	var room := minf(HINT_W, free.y - free.x - 32.0)
 	var w := hint_label.get_theme_font("font").get_string_size(h[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
 	var small := w > room * 2.8      # a fourth line would reach the hero
 	hint_label.add_theme_font_size_override("font_size", 18 if small else 20)
@@ -798,7 +819,8 @@ func tick_hints(delta: float) -> void:
 	hint_label.text = h[0]
 	hint_label.add_theme_color_override("font_color", (h[1] as Color).lerp(Color(1, 0.96, 0.88), 0.35))
 	hint_pill.reset_size()
-	hint_pill.position = Vector2((root.size.x - hint_pill.size.x) * 0.5, floor_y - hint_pill.size.y)
+	# centred, but a wide one on a narrow screen moves left, away from the item and skill buttons
+	hint_pill.position = Vector2(clampf((root.size.x - hint_pill.size.x) * 0.5, free.x, maxf(free.x, free.y - hint_pill.size.x)), floor_y - hint_pill.size.y)
 	hint_pill.modulate.a = 0.0
 	hint_pill.visible = true
 	_hint_t = 2.0 + 0.045 * h[0].length()
@@ -820,18 +842,20 @@ func _process(delta: float) -> void:
 		sp_label.text = "+%d" % h.skill_points
 		sp_badge.modulate.a = 0.75 + 0.25 * sin(Time.get_ticks_msec() / 160.0)
 	var m := h.kit.hud_meter()
+	var says: String = L.t(m.get("label", ""))
 	match m.get("type", ""):
 		"flow":
-			meter_label.text = L.f("Flow %d", [int(m["value"])])
+			says = L.f("Flow %d", [int(m["value"])])
 			meter_bar.value = float(m["value"]) / float(m["max"])
+			meter_fill.modulate_color = Color(0.2, 0.9, 0.84)
 		"brood":
-			meter_label.text = L.f("Brood %d / %d", [int(m["count"]), int(m["cap"])])
+			says = L.f("Brood %d / %d", [int(m["count"]), int(m["cap"])])
 		"bar":
-			meter_label.text = L.t(m.get("label", ""))
 			meter_bar.value = float(m["value"]) / maxf(0.001, float(m["max"]))
-			meter_bar.self_modulate = m.get("color", Color.WHITE)
-		"count":
-			meter_label.text = L.t(m.get("label", ""))
+			meter_fill.modulate_color = m.get("color", Color.WHITE)
+	if meter_label.text != says:
+		meter_label.text = says
+		UIK.fit_font(meter_label, BARS_W - (METER_BAR_W + 8.0 if meter_bar.visible else 0.0))
 	if run.gold != _last_gold:
 		_last_gold = run.gold
 		gold_label.text = str(run.gold)
@@ -889,6 +913,8 @@ func _process(delta: float) -> void:
 		boss_box.visible = true
 		boss_bar.value = run.captain.hp / maxf(1.0, run.captain.max_hp)
 		boss_label.text = "%s  %d%%" % [L.t(run.captain.display_name), int(ceil(100.0 * boss_bar.value))]
+	if boss_box.visible:
+		UIK.fit_font(boss_label, boss_holder.custom_minimum_size.x - 16.0)
 	_tick_trails(delta)
 	_tick_danger(delta)
 	tick_hints(delta)

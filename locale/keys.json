@@ -723,6 +723,7 @@
  "Not enough mana": "scripts/run.gd",
  "Prepare": "scripts/run.gd",
  "Respawned": "scripts/run.gd",
+ "Save it for the fight!": "scripts/run.gd",
  "Skullcrusher": "scripts/run.gd",
  "Splinter Quiver": "scripts/run.gd",
  "Streak %d: foes give +%d%% gold and xp": "scripts/run.gd",

@@ -20,6 +20,10 @@ func _main() -> void:
 	await test_hints_can_be_read()
 	await test_nothing_left_in_english()
 	await test_wave_banner_says_it_once()
+	test_projectiles_have_a_body()
+	await test_spear_is_an_object()
+	await test_potions_wait_for_the_fight()
+	await test_meter_shows_its_own_color()
 	_end_section()
 	print("\n==== RESULT: %d passed, %d failed" % [passed, failed])
 	for f in fails:
@@ -407,6 +411,7 @@ func test_nothing_left_in_english() -> void:
 
 # --- "Bloodthirsty · Bloodthirsty": waves named after their twist said it twice ---
 func test_wave_banner_says_it_once() -> void:
+	section("wave banners: a wave named after its twist")
 	var twice := []
 	var r := make_run("ashwarden", 1)
 	var got := [""]
@@ -425,3 +430,74 @@ func test_wave_banner_says_it_once() -> void:
 		r.spawn_queue.clear()
 	check(twice.is_empty(), "a wave named after its twist says it once", ", ".join(twice))
 	await free_run(r)
+
+
+# --- Bolts were balls of added light: eight Matron orbs melted into one white blob that hid the fight ---
+func test_projectiles_have_a_body() -> void:
+	section("projectiles: a solid body that reads on any floor, light only around it")
+	for kind in ["fire_bolt", "spit", "hex_bolt", "boss_orb", "hero_bolt", "bullet", "crossbow_bolt", "spirit_lance", "grave_bolt", "blood_bolt", "dagger", "frost_bolt", "vial", "time_bolt"]:
+		var p := Art.create_projectile(kind)
+		var body := (p.core as MeshInstance3D).material_override as ShaderMaterial
+		check(not body.shader.code.contains("blend_add"), kind + ": the body is solid")
+		p.free()
+
+
+# --- Skyspear's whole kit is about where her spear is, but it lay as a flag on the ground while she still held one ---
+func test_spear_is_an_object() -> void:
+	section("Skyspear: the spear leaves her hand, stands where it lands and comes back")
+	var r := make_run("skyspear", 1)
+	start_wave(r)
+	r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])   # nobody comes, and the wave stays open
+	r.hero.ranks = [1, 1, 1, 1]
+	var seen := func(kind: String) -> int:
+		return get_tree().root.find_children("*", "Node3D", true, false).filter(func(n): return n.get("kind") == kind and n.get("stopping") == false and not n.is_queued_for_deletion()).size()
+	check(r.hero.node.weapon_shown, "in her hand at first")
+	r.hero.kit.cast(0, {"dir": Vector3(1, 0, 0)})
+	await steps(r, 2)
+	check(not r.hero.node.weapon_shown, "thrown: her hand is empty")
+	check(seen.call("spear_fly") == 1, "thrown: a spear in the air")
+	await steps(r, 40)
+	check(seen.call("spear_planted") == 1 and seen.call("spear_fly") == 0, "landed: it stands in the ground", "%d planted, %d in the air" % [seen.call("spear_planted"), seen.call("spear_fly")])
+	r.hero.kit.cast(1, {})
+	await steps(r, 2)
+	check(seen.call("spear_planted") == 0 and seen.call("spear_fly") == 1, "Recall: it flies")
+	await steps(r, 40)
+	check(r.hero.node.weapon_shown and seen.call("spear_fly") == 0, "Recall: back in her hand")
+	r.hero.kit.cast(3, {"point": r.hero.pos + Vector3(4, 0, 0)})
+	await steps(r, 60)
+	check(seen.call("spear_planted") == 6, "Skyfall: six spears stand in the ground", str(seen.call("spear_planted")))
+	r.hero.kit.on_wave_end()
+	await steps(r, 20)
+	check(seen.call("spear_planted") == 0, "the wave's end clears them")
+	await free_run(r)
+
+
+# --- A tap on an item slot in camp drank the potion next to the fountain that heals for free ---
+func test_potions_wait_for_the_fight() -> void:
+	section("potions: not in camp, and no buttons for them there")
+	var r := make_run("ashwarden", 2)
+	r.hero.items = [{"id": "healing_draught", "cd": 0.0, "charges": 3}, {"id": "mana_draught", "cd": 0.0, "charges": 1}]
+	r.hero.hp = 10.0
+	check(r.hero.in_camp and not r.use_item(0) and int(r.hero.items[0]["charges"]) == 3, "a potion tapped in camp stays in the bag")
+	r.hud.controls._process(0.0)
+	check(not r.hud.controls.item_buttons[0].visible, "no item buttons in camp")
+	start_wave(r)
+	r.hero.hp = 10.0
+	r.hud.controls._process(0.0)
+	check(r.hud.controls.item_buttons[0].visible and r.hud.controls.item_buttons[1].visible, "the buttons are there in the fight")
+	check(r.use_item(0) and int(r.hero.items[0]["charges"]) == 2, "and the potion works")
+	await free_run(r)
+
+
+# --- Rage was a muddy green: its orange was multiplied into the teal of Riftdancer's Flow bar ---
+func test_meter_shows_its_own_color() -> void:
+	section("the hero's meter is drawn in its own colour")
+	for id in ["vanguard", "sanguine", "duelist", "sunspeaker"]:
+		var r := make_run(id, 1)
+		r.hud._process(0.0)
+		var fill: StyleBoxTexture = r.hud.meter_bar.get_theme_stylebox("fill")
+		var img := fill.texture.get_image()
+		var shown: Color = img.get_pixel(img.get_width() / 2, img.get_height() / 2) * fill.modulate_color * r.hud.meter_bar.self_modulate
+		var want: Color = r.hero.kit.hud_meter()["color"]
+		check(absf(shown.h - want.h) < 0.04 and shown.v > 0.6, "%s: %s for %s" % [id, shown.to_html(false), want.to_html(false)])
+		await free_run(r)

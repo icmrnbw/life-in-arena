@@ -99,6 +99,9 @@ static func _mesh(key: String) -> Mesh:
 		"column":
 			var c := CylinderMesh.new(); c.top_radius = 0.5; c.bottom_radius = 0.5; c.height = 1.0
 			c.radial_segments = 16; c.rings = 1; c.cap_top = false; c.cap_bottom = false; m = c
+		"cone":
+			var k := CylinderMesh.new(); k.top_radius = 0.0; k.bottom_radius = 0.5; k.height = 1.0
+			k.radial_segments = 10; k.rings = 1; k.cap_top = false; k.cap_bottom = false; m = k
 		"hex":
 			var h := CylinderMesh.new(); h.top_radius = 0.5; h.bottom_radius = 0.5; h.height = 0.5; h.radial_segments = 6; h.rings = 1; m = h
 		"ring":
@@ -319,167 +322,186 @@ func _set_alpha(mi: MeshInstance3D, a: float) -> void:
 
 # ------------------------------------------------------------------ projectiles
 
+## A shot is a solid body with a tail of light and a few sparks. The body carries the shape and the colour: bodies made
+## of added light melted together into white balls that hid the fight.
 func projectile(kind: String) -> Node3D:
 	var n := ProjNode.new()
 	n.kind = kind
 	n.name = "Proj_" + kind
-	var c := Color(1.0, 0.85, 0.5); var c2 := Color(1.0, 1.0, 0.9); var size := 0.35; var trail := Color(1.0, 0.7, 0.3, 1.0)
-	var mesh_key := "sphere"; var tgrav := Vector3.ZERO; var tamount := 16
+	var c := Color(1.0, 0.7, 0.3); var c2 := Color(1.0, 1.0, 0.9); var size := 0.35
+	var body := "sphere"      # a plain shape, or one of _shot_mesh
+	var shape := Vector3.ONE  # stretch of a plain body
+	var grav := Vector3.ZERO; var sparks := 8
 	match kind:
 		"fire_bolt":
-			c = Color(1.0, 0.42, 0.08); c2 = Color(1.0, 0.92, 0.6); size = 0.36; trail = Color(1.0, 0.45, 0.1, 1.0)
+			c = Color(1.0, 0.42, 0.06); c2 = Color(1.0, 0.92, 0.55); size = 0.42
 		"spit":
-			c = Color(0.45, 0.95, 0.12); c2 = Color(0.9, 1.0, 0.6); size = 0.32; trail = Color(0.55, 1.0, 0.2, 0.9); tgrav = Vector3(0, -4, 0); tamount = 12
+			c = Color(0.42, 0.85, 0.1); c2 = Color(0.9, 1.0, 0.55); size = 0.34; grav = Vector3(0, -4, 0)
 		"hex_bolt":
-			c = Color(0.85, 0.25, 1.0); c2 = Color(1.0, 0.8, 1.0); size = 0.34; trail = Color(0.8, 0.3, 1.0, 1.0); mesh_key = "hex"
+			c = Color(0.72, 0.18, 0.95); c2 = Color(1.0, 0.75, 1.0); size = 0.46; body = "hex"
 			n.spin = Vector3(4.0, 7.0, 0.0)
 		"boss_orb":
-			c = Color(1.0, 0.18, 0.32); c2 = Color(1.0, 0.85, 0.75); size = 0.7; trail = Color(1.0, 0.25, 0.4, 1.0); tamount = 22
+			c = Color(0.92, 0.1, 0.26); c2 = Color(1.0, 0.75, 0.6); size = 0.72
 			n.spin = Vector3(0.0, 3.0, 0.0)
 		"hero_bolt":
-			c = Color(0.35, 0.95, 1.0); c2 = Color(1.0, 1.0, 0.85); size = 0.28; trail = Color(0.5, 1.0, 1.0, 1.0)
+			c = Color(0.16, 0.72, 0.95); c2 = Color(0.85, 1.0, 1.0); size = 0.3; shape = Vector3(1, 1, 2.2)
 		"bullet":
-			c = Color(0.45, 0.8, 1.0); c2 = Color(1.0, 1.0, 1.0); size = 0.13; trail = Color(0.6, 0.88, 1.0, 1.0); tamount = 10
+			c = Color(0.95, 0.7, 0.3); c2 = Color(1.0, 1.0, 0.85); size = 0.15; shape = Vector3(1, 1, 5.0); sparks = 4
 		"crossbow_bolt":
-			c = Color(0.78, 0.86, 0.28); c2 = Color(1.0, 1.0, 0.75); size = 0.12; trail = Color(0.82, 0.9, 0.35, 0.8); tamount = 8
+			c = Color(0.78, 0.86, 0.28); size = 0.2; body = kind; sparks = 4
 		"spirit_lance":
-			c = Color(0.72, 0.36, 1.0); c2 = Color(1.0, 0.9, 1.0); size = 0.24; trail = Color(0.78, 0.45, 1.0, 1.0); tamount = 20
+			c = Color(0.55, 0.28, 1.0); c2 = Color(0.95, 0.85, 1.0); size = 0.3; body = kind
+			n.spin = Vector3(0, 0, 6.0)
 		"grave_bolt":
-			c = Color(0.4, 1.0, 0.72); c2 = Color(0.9, 1.0, 0.95); size = 0.26; trail = Color(0.5, 1.0, 0.78, 0.9); tgrav = Vector3(0, 1.2, 0)
+			c = Color(0.3, 0.95, 0.65); size = 0.34; body = kind; grav = Vector3(0, 1.2, 0)
 		"blood_bolt":
-			c = Color(0.9, 0.06, 0.16); c2 = Color(1.0, 0.65, 0.6); size = 0.3; trail = Color(0.85, 0.05, 0.12, 1.0); tgrav = Vector3(0, -3.0, 0)
+			c = Color(0.8, 0.04, 0.12); c2 = Color(1.0, 0.55, 0.5); size = 0.34; grav = Vector3(0, -3.0, 0)
 		"dagger":
-			c = Color(0.82, 0.86, 0.95); c2 = Color(1.0, 1.0, 1.0); size = 0.14; trail = Color(0.62, 0.42, 1.0, 0.8); mesh_key = "shard"; tamount = 8
+			c = Color(0.55, 0.32, 1.0); size = 0.2; body = kind; sparks = 4
 		"frost_bolt":
-			c = Color(0.55, 0.88, 1.0); c2 = Color(0.95, 1.0, 1.0); size = 0.26; trail = Color(0.7, 0.95, 1.0, 1.0); mesh_key = "shard"
+			c = Color(0.4, 0.78, 1.0); size = 0.28; body = kind
 			n.spin = Vector3(0.0, 0.0, 9.0)
 		"vial":
-			c = Color(0.55, 1.0, 0.25); c2 = Color(1.0, 0.95, 0.6); size = 0.24; trail = Color(0.6, 1.0, 0.3, 0.9); tgrav = Vector3(0, -3.0, 0); tamount = 12
+			c = Color(0.5, 0.95, 0.15); size = 0.28; body = kind; grav = Vector3(0, -3.0, 0)
 			n.spin = Vector3(6.0, 0.0, 4.0)
 		"time_bolt":
-			c = Color(0.95, 0.8, 0.4); c2 = Color(1.0, 1.0, 0.9); size = 0.26; trail = Color(0.55, 0.75, 1.0, 1.0); mesh_key = "hex"
+			c = Color(0.92, 0.68, 0.22); c2 = Color(1.0, 1.0, 0.85); size = 0.4; body = "hex"
 			n.spin = Vector3(0.0, 5.0, 0.0)
-		_:
-			pass
 	var core := MeshInstance3D.new()
-	core.mesh = _mesh(mesh_key)
-	core.material_override = SH.add_mat_shared(c, c2, 1, 2.6)
-	core.scale = Vector3.ONE * size
+	if body in ["sphere", "hex"]:
+		core.mesh = _mesh(body)
+		core.material_override = SH.orb_mat_shared(c, c2)
+		core.scale = shape * size
+	else:
+		core.mesh = _shot_mesh(body)
+		core.material_override = _bolt_mat(body)
 	core.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(core)
 	n.core = core
 	if kind == "boss_orb":
 		var ring := MeshInstance3D.new()
 		ring.mesh = _mesh("ring")
-		ring.material_override = SH.add_mat_shared(Color(0.7, 0.15, 1.0), Color(1, 0.6, 1), 1, 2.4)
-		ring.scale = Vector3.ONE * size * 1.7
+		ring.material_override = SH.orb_mat_shared(Color(0.6, 0.12, 0.85), Color(1.0, 0.65, 1.0))
 		ring.rotation_degrees = Vector3(70, 0, 0)
-		core.add_child(ring)
 		ring.scale = Vector3.ONE * 1.7
-	if kind == "hero_bolt":
-		core.scale = Vector3(size, size, size * 2.4)
-	elif kind == "bullet":
-		core.scale = Vector3(size, size, size * 7.0)
-		core.position.z = size * 2.0
-	elif kind == "spirit_lance":
-		core.scale = Vector3(size * 0.6, size * 0.6, size * 6.0)
-		var tip := MeshInstance3D.new()
-		tip.mesh = _mesh("shard")
-		tip.material_override = SH.add_mat_shared(c2, Color(1, 1, 1), 1, 2.8)
-		tip.rotation_degrees = Vector3(-90, 0, 0)
-		tip.scale = Vector3(0.5, 0.7, 0.3)
-		tip.position = Vector3(0, 0, -size * 3.2)
-		n.add_child(tip)
-		var ring := MeshInstance3D.new()
-		ring.mesh = _mesh("ring")
-		ring.material_override = SH.add_mat_shared(c, c2, 1, 2.2)
-		ring.scale = Vector3.ONE * size * 1.8
-		ring.rotation_degrees = Vector3(90, 0, 0)
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		core.add_child(ring)
-		ring.scale = Vector3(3.0, 3.0, 0.5)
-		n.spin = Vector3(0, 0, 6.0)
-	elif kind == "crossbow_bolt" or kind == "grave_bolt":
-		var bm := MeshInstance3D.new()
-		bm.mesh = _bolt_mesh(kind)
-		bm.material_override = _bolt_mat(kind)
-		bm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		n.add_child(bm)
-		if kind == "crossbow_bolt":
-			core.scale = Vector3.ONE * size * 0.8
-			core.position.z = -0.42
-		else:
-			core.scale = Vector3.ONE * size * 0.55
-			n.core = bm
-			n.spin = Vector3(0, 0, 0)
+	var glow := _hue(c)
+	n.add_child(_tail(glow, size * 0.95, size * 3.0 + 0.9, 0.85))
 	var halo := MeshInstance3D.new()
 	halo.mesh = _mesh("quad")
-	halo.material_override = SH.add_mat_shared(c, c2, 0, 1.8, true)
-	halo.scale = Vector3.ONE * size * 3.6
+	halo.material_override = SH.add_mat_shared(glow, glow, 0, 0.5 * _strength(glow), true)
+	halo.scale = Vector3.ONE * (size * 2.4 + 0.3)
 	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.add_child(halo)
 	var tr := CPUParticles3D.new()
-	tr.amount = tamount
-	tr.lifetime = 0.35
+	tr.amount = sparks
+	tr.lifetime = 0.4
 	tr.local_coords = false
 	tr.mesh = _mesh("quad")
 	tr.material_override = SH.mat("particle_add")
 	tr.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
 	tr.emission_sphere_radius = size * 0.35
 	tr.spread = 180.0
-	tr.initial_velocity_min = 0.0
-	tr.initial_velocity_max = 0.4
-	tr.gravity = tgrav
-	tr.scale_amount_min = size * 1.8
-	tr.scale_amount_max = size * 2.6
+	tr.initial_velocity_min = 0.2
+	tr.initial_velocity_max = 0.9
+	tr.gravity = grav
+	tr.scale_amount_min = 0.12 + size * 0.3
+	tr.scale_amount_max = 0.18 + size * 0.6
 	tr.scale_amount_curve = _shrink_curve()
-	tr.color_ramp = _ramp(trail)
+	tr.color_ramp = _ramp(Color(glow, 0.8))
 	tr.visibility_aabb = AABB(Vector3(-30, -10, -30), Vector3(60, 20, 60))
 	n.add_child(tr)
 	return n
 
-## Small solid meshes for the crossbow bolt (shaft, head, fletching) and the grave bolt (ghost skull). Cached.
-static func _bolt_mesh(kind: String) -> Mesh:
+## The streak behind something flying along -Z.
+static func _tail(c: Color, width: float, length: float, strength: float) -> MeshInstance3D:
+	var t := MeshInstance3D.new()
+	t.name = "Tail"
+	t.mesh = _mesh("cone")
+	t.material_override = SH.add_mat_shared(c, c, 7, strength)
+	t.rotation_degrees = Vector3(90, 0, 0)
+	t.scale = Vector3(width, length, width)
+	t.position = Vector3(0, 0, length * 0.5)
+	t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return t
+
+## Modelled shots, flying towards -Z. Cached.
+static func _shot_mesh(kind: String) -> Mesh:
 	var key := "boltmesh_" + kind
 	if _res.has(key):
 		return _res[key]
-	var MK = load("res://art/mesh_kit.gd")
-	var k = MK.new()
-	if kind == "crossbow_bolt":
-		var wood := Color("8a6034"); var metal := Color("c8c4b0"); var olive := Color("c8d24a")
-		k.box(Vector3(0.035, 0.035, 0.8), Vector3(0, 0, 0), wood)
-		k.spike(Vector3(0, 0, -0.38), Vector3(0, 0, -0.52), 0.05, metal, 0.4, 4)
-		for r in [0.0, 90.0]:
-			k.prism(Vector3(0.16, 0.14, 0.012), Vector3(0, 0, 0.34), olive, Vector3(90, 0, r), 1.4)
-	else:
-		var bone := Color("c8fff0"); var dark := Color("0a2a20"); var mint := Color("8affc8")
-		k.ball(0.17, Vector3.ZERO, bone, Vector3(1, 0.95, 1.1), Vector3.ZERO, 1.2, 8, 5)
-		k.box(Vector3(0.18, 0.08, 0.12), Vector3(0, -0.13, -0.06), bone, Vector3.ZERO, 1.2)
-		for s in [-1.0, 1.0]:
-			k.ball(0.05, Vector3(s * 0.065, 0.02, -0.15), dark, Vector3.ONE, Vector3.ZERO, -1, 6, 4)
-			k.ball(0.025, Vector3(s * 0.065, 0.02, -0.18), mint, Vector3.ONE, Vector3.ZERO, 3.5, 6, 4)
+	var k = load("res://art/mesh_kit.gd").new()
+	match kind:
+		"crossbow_bolt":
+			var wood := Color("8a6034"); var metal := Color("c8c4b0"); var olive := Color("c8d24a")
+			k.box(Vector3(0.05, 0.05, 0.9), Vector3(0, 0, 0), wood)
+			k.spike(Vector3(0, 0, -0.42), Vector3(0, 0, -0.64), 0.08, metal, 0.5, 4)
+			for r in [0.0, 90.0]:
+				k.prism(Vector3(0.2, 0.18, 0.015), Vector3(0, 0, 0.38), olive, Vector3(90, 0, r), 0.6)
+		"dagger":
+			var steel := Color("d8dcec"); var grip := Color("3a2a4a"); var violet := Color("9a6bff")
+			k.box(Vector3(0.1, 0.03, 0.34), Vector3(0, 0, -0.1), steel, Vector3.ZERO, 0.5)
+			k.spike(Vector3(0, 0, -0.26), Vector3(0, 0, -0.5), 0.07, steel, 0.5, 4)
+			k.box(Vector3(0.24, 0.05, 0.05), Vector3(0, 0, 0.09), violet, Vector3.ZERO, 1.2)
+			k.box(Vector3(0.05, 0.05, 0.2), Vector3(0, 0, 0.2), grip)
+		"frost_bolt":
+			var ice := Color("8ad8ff"); var pale := Color("e4f8ff")
+			k.spike(Vector3(0, 0, 0.05), Vector3(0, 0, -0.62), 0.13, pale, 0.8, 5)
+			k.spike(Vector3(0, 0, 0.05), Vector3(0, 0, 0.3), 0.13, ice, 0.6, 5)
+			for i in 3:
+				var a := TAU * i / 3.0
+				var side := Vector3(cos(a), sin(a), 0)
+				k.spike(side * 0.05 + Vector3(0, 0, 0.1), side * 0.22 + Vector3(0, 0, -0.16), 0.05, ice, 0.8, 4)
+		"vial":
+			var glass := Color("c8f0b0"); var brew := Color("8aff2a"); var cork := Color("8a5a32")
+			k.ball(0.19, Vector3(0, 0, 0), brew, Vector3(1, 1, 1), Vector3.ZERO, 0.9, 10, 6)
+			k.cyl(0.07, 0.09, 0.16, Vector3(0, 0.22, 0), glass, Vector3.ZERO, 0.4, 8)
+			k.cyl(0.08, 0.07, 0.09, Vector3(0, 0.34, 0), cork, Vector3.ZERO, -1, 8)
+		"spirit_lance":
+			var violet := Color("9a5aff"); var light := Color("eadcff")
+			k.spike(Vector3(0, 0, -0.35), Vector3(0, 0, -1.0), 0.13, light, 0.9, 4)
+			k.spike(Vector3(0, 0, -0.35), Vector3(0, 0, 0.85), 0.09, violet, 0.8, 5)
+			for s in [-1.0, 1.0]:
+				k.spike(Vector3(s * 0.06, 0, -0.35), Vector3(s * 0.26, 0, -0.1), 0.05, violet, 0.9, 4)
+		"spear":
+			var wood := Color("c08a54"); var steel := Color("e0e8f4"); var bronze := Color("e0a050"); var sky := Color("4a9ae0")
+			k.cyl(0.045, 0.045, 1.9, Vector3(0, 0, 0.2), wood, Vector3(90, 0, 0), 0.25, 6)
+			k.spike(Vector3(0, 0, -0.76), Vector3(0, 0, -1.3), 0.11, steel, 0.6, 4)
+			k.spike(Vector3(0, 0, -0.76), Vector3(0, 0, -0.62), 0.11, bronze, 0.2, 4)
+			k.box(Vector3(0.2, 0.04, 0.04), Vector3(0, 0, -0.64), bronze, Vector3.ZERO, 0.3)
+			k.box(Vector3(0.05, 0.02, 0.3), Vector3(0.06, 0, -0.42), sky, Vector3(0, 14, 0), 0.8)
+			k.box(Vector3(0.05, 0.02, 0.24), Vector3(-0.06, 0, -0.45), sky, Vector3(0, -14, 0), 0.8)
+			k.spike(Vector3(0, 0, 1.14), Vector3(0, 0, 1.28), 0.05, bronze, 0.2, 4)
+		_:      # grave_bolt: a ghost skull
+			var bone := Color("c8fff0"); var dark := Color("0a2a20"); var mint := Color("8affc8")
+			k.ball(0.2, Vector3.ZERO, bone, Vector3(1, 0.95, 1.1), Vector3.ZERO, 1.0, 8, 5)
+			k.box(Vector3(0.21, 0.1, 0.14), Vector3(0, -0.15, -0.07), bone, Vector3.ZERO, 1.0)
+			for s in [-1.0, 1.0]:
+				k.ball(0.06, Vector3(s * 0.075, 0.02, -0.175), dark, Vector3.ONE, Vector3.ZERO, -1, 6, 4)
+				k.ball(0.03, Vector3(s * 0.075, 0.02, -0.21), mint, Vector3.ONE, Vector3.ZERO, 3.0, 6, 4)
 	var m: Mesh = k.build()
 	_res[key] = m
 	return m
+
+const BOLT_RIM := {"crossbow_bolt": Color(0.9, 1.0, 0.6), "dagger": Color(0.75, 0.6, 1.0), "frost_bolt": Color(0.8, 0.96, 1.0),
+	"vial": Color(0.8, 1.0, 0.6), "spirit_lance": Color(0.85, 0.7, 1.0), "spear": Color(0.75, 0.92, 1.0), "grave_bolt": Color(0.6, 1.0, 0.85)}
 
 static func _bolt_mat(kind: String) -> Material:
 	var key := "boltmat_" + kind
 	if _res.has(key):
 		return _res[key]
-	var m: ShaderMaterial
-	if kind == "grave_bolt":
-		m = SH.new_ghost_mat(Color(0.5, 1.0, 0.78), 0.75, 1.0)
-		m.set_shader_parameter("glow_strength", 1.4)
-	else:
-		m = SH.new_unit_mat(Color(0.8, 0.9, 0.3), 1.0)
-		m.set_shader_parameter("rim_color", Color(0.9, 1.0, 0.6))
-		m.set_shader_parameter("rim_strength", 0.8)
+	var m := SH.new_unit_mat(BOLT_RIM[kind], 1.0)
+	m.set_shader_parameter("rim_color", BOLT_RIM[kind])
+	m.set_shader_parameter("rim_strength", 0.8)
 	_res[key] = m
 	return m
 
 # ------------------------------------------------------------------ dispatcher
 
 const PERSISTENT := ["telegraph_circle", "telegraph_line", "aim_circle", "aim_line", "ash_wall", "foundry_aura",
-	"mark", "rally_marker", "carapace", "bloater_pool", "beam", "buff_aura", "zone", "stone_ridge", "grave_marker"]
+	"mark", "rally_marker", "carapace", "bloater_pool", "beam", "buff_aura", "zone", "stone_ridge", "grave_marker",
+	"spear_fly", "spear_planted"]
 
 ## Concurrency budget for cosmetic one-shots (keeps draw calls bounded in big fights).
 ## Over budget: damage numbers recycle the oldest; others spawn a light variant or nothing visible.
@@ -578,6 +600,8 @@ func _spawn_kind(fx_name: String, o: Dictionary, root: Node) -> FxNode:
 		"soul_wisp": n = _soul_wisp(o, root)
 		"form_shift": n = _form_shift(o, root)
 		"grave_marker": n = _grave_marker(o, root)
+		"spear_fly": n = _spear_fly(o, root)
+		"spear_planted": n = _spear_planted(o, root)
 		_:
 			n = _hit(o, root)
 			if fx_name in PERSISTENT:
@@ -840,6 +864,63 @@ func _slip_trail(o: Dictionary, root: Node) -> FxNode:
 	pp.global_transform = Transform3D(Basis.looking_at(d.normalized() if d.length() > 0.01 else Vector3.FORWARD, Vector3.UP), Vector3(mid.x, 0.9, mid.z))
 	n.update = func(node: FxNode, _dt: float) -> void:
 		m.set_shader_parameter("alpha", 1.0 - clampf(node.t / 0.6, 0.0, 1.0))
+	return n
+
+## Skyspear's spear in flight, from -> to in `duration` seconds. set_params({"to": p}) bends it towards someone moving.
+func _spear_fly(o: Dictionary, root: Node) -> FxNode:
+	var from := _v(o, "from")
+	var n := _node(root, "spear_fly", from)
+	n.data = {"from": from, "to": _v(o, "to", from + Vector3(0, 0, -3)), "dur": maxf(0.05, _f(o, "duration", 0.4))}
+	n.duration = n.data["dur"]
+	n.fade_time = 0.1
+	n.add_child(_spear())
+	n.add_child(_tail(_hue(_c(o, "color", Color(0.5, 0.83, 1.0))), 0.3, 2.6, 1.0))
+	n.params_cb = func(node: FxNode, p: Dictionary) -> void:
+		node.data["to"] = _v(p, "to", node.data["to"])
+	n.update = func(node: FxNode, _dt: float) -> void:
+		var to: Vector3 = node.data["to"]
+		node.global_position = (node.data["from"] as Vector3).lerp(to, clampf(node.t / float(node.data["dur"]), 0.0, 1.0))
+		var d := to - (node.data["from"] as Vector3)
+		if Vector2(d.x, d.z).length() > 0.05:
+			node.rotation = Vector3(0, atan2(-d.x, -d.z), 0)
+		node.visible = not node.stopping
+	n.update.call(n, 0.0)
+	return n
+
+static func _spear() -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = "Spear"
+	mi.mesh = _shot_mesh("spear")
+	mi.material_override = _bolt_mat("spear")
+	return mi
+
+## A spear standing in the ground, with a ring round it that shows where Vault lands and Recall starts.
+## `drop`: it comes down from the sky. `dir`: the way it flew, so it leans back along it.
+func _spear_planted(o: Dictionary, root: Node) -> FxNode:
+	var p := _v(o, "pos")
+	var n := _node(root, "spear_planted", p)
+	n.fade_time = 0.2
+	var c := _c(o, "color", Color(0.5, 0.83, 1.0))
+	var ring := _decal(n, 5, 1.9, 1.9, c, c.lerp(Color.WHITE, 0.4), true, 1.3)
+	n.mats.append(ring.material_override)
+	var sp := _spear()
+	var dir := _v(o, "dir", Vector3(0.4, 0, -1))
+	dir = Vector3(dir.x, 0, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.01 else Vector3.FORWARD
+	var aim := (dir * 0.45 + Vector3.DOWN).normalized()     # the point is 1.3 m from the middle; 0.35 m of it is in the ground
+	sp.basis = Basis.looking_at(aim, dir)
+	var rest := -aim * 0.95
+	var drop := 7.0 if o.get("drop", false) else 0.0
+	sp.position = rest - aim * drop
+	n.add_child(sp)
+	var axis := aim.cross(Vector3.UP).normalized()
+	var straight := sp.basis
+	n.update = func(node: FxNode, _dt: float) -> void:
+		var t := node.t
+		if drop > 0.0:
+			sp.position = rest - aim * drop * clampf(1.0 - t / 0.12, 0.0, 1.0)
+			t = maxf(0.0, t - 0.12)
+		sp.basis = Basis(axis, 0.16 * sin(t * 42.0) * exp(-t * 7.0)) * straight    # it quivers as it hits
+		sp.visible = not node.stopping
 	return n
 
 func _shatter(o: Dictionary, root: Node) -> FxNode:

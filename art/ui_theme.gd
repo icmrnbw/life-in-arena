@@ -218,6 +218,7 @@ static func build(pal: Dictionary) -> Theme:
 		"XpBar": [Color("e0b0ff"), Color("a55be0"), Color("4a1a7a")],
 		"BossBar": [Color("ff9a6a"), Color("c8281e"), Color("4a0808")],
 		"FlowBar": [Color("c8fff6"), Color("2fd6c8"), Color("0e5a62")],
+		"MeterBar": [Color("ffffff"), Color("e6e6e6"), Color("6c6c6c")],     # grey: the HUD tints it with the meter's colour
 	}
 	for k in bars:
 		th.set_type_variation(k, "ProgressBar")

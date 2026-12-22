@@ -76,7 +76,7 @@ func _layout() -> void:
 		var p := Vector2(cx + cos(a) * rad, cy + sin(a) * rad)
 		skill_buttons[i].position = p - Vector2(SKILL_D, SKILL_D) * 0.5
 	skill_buttons[3].position = Vector2(cx, cy) - Vector2(ULT_D, ULT_D) * 0.5
-	var iangs := [194.0, 256.0]
+	var iangs := [194.0, 225.0]      # further up it would lie on Delve's map
 	for i in 2:
 		var a2 := deg_to_rad(iangs[i])
 		var p2 := Vector2(cx + cos(a2) * 292.0, cy + sin(a2) * 292.0)
@@ -118,7 +118,7 @@ func _process(_delta: float) -> void:
 			actives.append(idx)
 	for i in 2:
 		var ib: Control = item_buttons[i]
-		if i < actives.size():
+		if i < actives.size() and not h.in_camp:
 			var idx: int = actives[i]
 			item_map[i] = idx
 			var it: Dictionary = h.items[idx]
@@ -252,7 +252,7 @@ func _skill_at(p: Vector2) -> int:
 func _item_at(p: Vector2) -> int:
 	for i in 2:
 		var ib: Control = item_buttons[i]
-		if ib.visible and ib.get_global_rect().grow(6).has_point(p):
+		if ib.visible and p.distance_to(ib.global_position + ib.size * 0.5) <= ITEM_D * 0.5 + 8.0:
 			return i
 	return -1
 

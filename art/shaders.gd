@@ -206,7 +206,9 @@ void fragment() {
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	vec3 dk = delve_vis(wp);
 	ALBEDO *= dk.x;
-	EMISSION = base * add * fl * dk.y + COLOR.rgb * UV.x * glow_strength * (0.75 + 0.5 * n2) + rim_color.rgb * fres * rim_strength * dk.x;
+	// real lights (embers, traps, runes: 0.9 and up) shine in the dark; glints on props fade with the light
+	float own = mix(dk.x, 1.0, smoothstep(0.7, 0.9, UV.x));
+	EMISSION = base * add * fl * dk.y + COLOR.rgb * UV.x * glow_strength * (0.75 + 0.5 * n2) * own + rim_color.rgb * fres * rim_strength * dk.x;
 	// the hero's lantern: warm light round them
 	EMISSION += base * vec3(1.0, 0.82, 0.58) * dk.z * 0.6;
 	// faint ember edge on the dithered part so the cut-away still reads as solid stone
@@ -609,7 +611,9 @@ uniform int mode = 0;
 uniform bool billboard = false;
 uniform float scroll = 1.0;
 uniform float len = 1.0;
+varying float along;
 void vertex() {
+	along = VERTEX.y;
 	if (billboard) {
 		MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 		MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
@@ -661,8 +665,23 @@ void fragment() {
 		float bar = (1.0 - smoothstep(0.0, 0.06, abs(p.x))) * step(abs(p.y), 0.55);
 		a = max(max(ring, dia), bar) + pow(clamp(1.0 - d, 0.0, 1.0), 2.0) * 0.4;
 		c = mix(color.rgb, color2.rgb, max(dia, bar));
+	} else if (mode == 7) { // tail of a shot (cone along Y, tip up): bright at the body, gone at the tip
+		a = pow(clamp(0.5 - along, 0.0, 1.0), 1.4) * pow(clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 1.5);
 	}
 	ALBEDO = c * intensity * a * alpha;
+}
+"""
+
+# A shot's body: solid, dark at the rim and bright in the middle, so it reads on pale stone, sand and in the dark alike
+const ORB := """
+shader_type spatial;
+render_mode unshaded, shadows_disabled, fog_disabled;
+uniform vec4 color : source_color = vec4(1.0, 0.4, 0.1, 1.0);
+uniform vec4 color2 : source_color = vec4(1.0, 0.9, 0.6, 1.0);
+void fragment() {
+	float f = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	vec3 c = mix(color.rgb * 0.35, color.rgb, smoothstep(0.15, 0.6, f));
+	ALBEDO = mix(c, color2.rgb, smoothstep(0.72, 1.0, f) * 0.9);
 }
 """
 
@@ -684,6 +703,7 @@ static func shader(key: String) -> Shader:
 		"decal_mix": code = DECAL.replace("BLEND_MODE", "blend_mix")
 		"decal_add": code = DECAL.replace("BLEND_MODE", "blend_add, fog_disabled")
 		"add": code = ADD
+		"orb": code = ORB
 		_: code = UNIT
 	var s := Shader.new()
 	s.code = code
@@ -828,6 +848,16 @@ static func new_add_mat(c: Color, c2: Color, mode: int, intensity := 2.0, billbo
 	sm.set_shader_parameter("intensity", intensity)
 	sm.set_shader_parameter("billboard", billboard)
 	return sm
+
+static func orb_mat_shared(c: Color, c2: Color) -> ShaderMaterial:
+	var key := "orb_%s_%s" % [c.to_html(), c2.to_html()]
+	if not _mats.has(key):
+		var sm := ShaderMaterial.new()
+		sm.shader = shader("orb")
+		sm.set_shader_parameter("color", c)
+		sm.set_shader_parameter("color2", c2)
+		_mats[key] = sm
+	return _mats[key]
 
 ## Cached additive material keyed by params (shared between instances that never change it).
 static func add_mat_shared(c: Color, c2: Color, mode: int, intensity := 2.0, billboard := false) -> ShaderMaterial:

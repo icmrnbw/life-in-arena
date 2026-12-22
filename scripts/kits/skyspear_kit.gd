@@ -8,6 +8,7 @@ const BRONZE := Color(1.0, 0.75, 0.4)
 const SPEAR_REACH := 2.8
 const FIST_REACH := 1.5
 const SPEED := 26.0
+const CHEST := Vector3(0, 1.1, 0)      # the height a spear flies at
 
 var spear := {}              # the main spear while out: {pos, fx} (in flight: {from, to, t, dur, hit})
 var flying: Array = []       # spears in the air: {from, to, t, dur, hit: {}, main, back}
@@ -36,6 +37,8 @@ func damage_mult() -> float:
 
 
 func _sync_reach() -> void:
+	if hero.node and is_instance_valid(hero.node) and hero.node.has_method("show_weapon"):
+		hero.node.show_weapon(in_hand())
 	var r := SPEAR_REACH if in_hand() else FIST_REACH
 	if absf(hero.base_range - r) > 0.01:
 		hero.set_base_range(r)
@@ -100,7 +103,7 @@ func cast(slot: int, aim: Dictionary) -> bool:
 					f["t"] = 0.0
 					f["dur"] = maxf(0.08, run._flat(hero.pos - at).length() / SPEED)
 					f["hit"] = {}
-					f["fx"] = run.fx("slip_trail", {"from": at + Vector3(0, 1.0, 0), "to": hero.pos + Vector3(0, 1.0, 0), "color": SKY})
+					f["fx"] = _spear_fx(at, hero.pos, f["dur"])
 			var any := not spear.is_empty() or not planted.is_empty() or not flying.is_empty()
 			if not any:
 				_spin()
@@ -136,8 +139,13 @@ func cast(slot: int, aim: Dictionary) -> bool:
 func _throw(from: Vector3, to: Vector3, main: bool, back: bool) -> void:
 	var dur := maxf(0.08, run._flat(to - from).length() / SPEED)
 	var f := {"from": from, "to": to, "t": 0.0, "dur": dur, "hit": {}, "main": main, "back": back}
-	f["fx"] = run.fx("slip_trail", {"from": from + Vector3(0, 1.0, 0), "to": to + Vector3(0, 1.0, 0), "color": SKY})
+	f["fx"] = _spear_fx(from, to, dur)
 	flying.append(f)
+	_sync_reach()
+
+
+func _spear_fx(from: Vector3, to: Vector3, dur: float) -> Node:
+	return run.fx("spear_fly", {"from": from + CHEST, "to": to + CHEST, "duration": dur, "color": SKY})
 
 
 func _spin() -> void:
@@ -155,7 +163,7 @@ func _land_spear(f: Dictionary) -> void:
 		# back in her hand
 		run.fx("hit", {"pos": hero.pos + Vector3(0, 1.3, 0), "color": SKY})
 		return
-	spear = {"pos": f["to"], "fx": run.fx("rally_marker", {"pos": f["to"], "duration": 0.0, "color": SKY})}
+	spear = {"pos": f["to"], "fx": run.fx("spear_planted", {"pos": f["to"], "dir": f["to"] - f["from"], "color": SKY})}
 
 
 func _tick_flying(dt: float) -> void:
@@ -165,6 +173,8 @@ func _tick_flying(dt: float) -> void:
 		# a returning spear homes on wherever she is now
 		if f["back"]:
 			f["to"] = hero.pos
+			if f["fx"] != null and is_instance_valid(f["fx"]):
+				f["fx"].set_params({"to": hero.pos + CHEST})
 		var k := clampf(f["t"] / f["dur"], 0.0, 1.0)
 		var a: Vector3 = f["from"].lerp(f["to"], maxf(0.0, k - dt / f["dur"]))
 		var b: Vector3 = f["from"].lerp(f["to"], k)
@@ -240,7 +250,7 @@ func tick(dt: float) -> void:
 					run.damage(e, dmg, hero, "Skyfall", "phys", {"color": SKY})
 					if e.alive:
 						e.apply_slow(0.3, 1.5)
-				planted.append({"pos": v["pos"], "t": 8.0, "fx": run.fx("rally_marker", {"pos": v["pos"], "duration": 0.0, "color": BRONZE})})
+				planted.append({"pos": v["pos"], "t": 8.0, "fx": run.fx("spear_planted", {"pos": v["pos"], "color": BRONZE, "drop": true})})
 			else:
 				keep.append(v)
 		volley = keep

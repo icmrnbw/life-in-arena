@@ -144,7 +144,7 @@ static func _floor_cell(k: MK, dv: Delve, c: Vector2i, p: Vector3, h: float, rng
 		k.cur_aux = 0.0
 		k.cur_emis = 0.06
 	elif t == 2:
-		col = Color(0.1, 0.05, 0.045)
+		col = Color(0.12, 0.05, 0.04)
 		k.cur_aux = 0.0
 	var a := p + Vector3(-h, 0, -h); var b := p + Vector3(h, 0, -h)
 	var cc := p + Vector3(h, 0, h); var d := p + Vector3(-h, 0, h)
@@ -152,14 +152,45 @@ static func _floor_cell(k: MK, dv: Delve, c: Vector2i, p: Vector3, h: float, rng
 		Vector2(cc.x, cc.z) * 0.8, Vector2(d.x, d.z) * 0.8]))
 	k.cur_emis = 0.0
 	if t == 2:
-		# glowing cracks
-		for n in 2:
-			var ang := rng.randf() * 180.0
-			k.box(Vector3(rng.randf_range(1.0, 1.9), 0.04, rng.randf_range(0.08, 0.16)), p + Vector3(rng.randf_range(-0.4, 0.4), 0.02, rng.randf_range(-0.4, 0.4)),
-				Color(1.0, 0.32, 0.06), Vector3(0, ang, 0), 2.4)
+		_cracks(k, dv, c, p, h, rng)
 	elif t == 1 and rng.randf() < 0.1:
 		k.ball(0.12, p + Vector3(rng.randf_range(-0.6, 0.6), 0.0, rng.randf_range(-0.6, 0.6)), Color(0.2, 0.7, 0.6), Vector3(1, 0.15, 1), Vector3.ZERO, 0.7, 6, 3)
 	k.cur_aux = 1.0
+
+
+## Ember cracks over one cell: jagged ribbons from its middle to the cracked cells next to it. Both cells meet at the
+## same spot on their shared edge, so a whole patch reads as one broken plate.
+static func _cracks(k: MK, dv: Delve, c: Vector2i, p: Vector3, h: float, rng: RandomNumberGenerator) -> void:
+	var mid := p + Vector3(rng.randf_range(-0.4, 0.4), 0.015, rng.randf_range(-0.4, 0.4))
+	var ways := 0
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var key: Vector2i = c * 2 + d
+		var r := fposmod(sin(key.x * 12.9898 + key.y * 78.233) * 43758.5453, 1.0)
+		var n: Vector2i = c + d
+		if not Delve.in_grid(n) or dv.terrain[n.y * Delve.W + n.x] != 2 or r > 0.75:
+			continue
+		ways += 1
+		_crack(k, mid, p + Vector3(d.x * h, 0.015, d.y * h) + Vector3(absf(d.y), 0, absf(d.x)) * (r / 0.75 - 0.5), 0.17, 0.12, rng)
+	for i in maxi(2, 4 - ways):
+		var a := rng.randf() * TAU
+		_crack(k, mid, mid + Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.45, 0.85), 0.13, 0.0, rng)
+
+
+## One crack from a to b, wa wide at a and wb at b: dark red edges, a hot line down the middle.
+static func _crack(k: MK, a: Vector3, b: Vector3, wa: float, wb: float, rng: RandomNumberGenerator) -> void:
+	var side := (b - a).cross(Vector3.UP).normalized()
+	var pts := [a]
+	for i in [1, 2]:
+		pts.append(a.lerp(b, i / 3.0) + side * rng.randf_range(-0.16, 0.16))
+	pts.append(b)
+	for layer in [[1.0, 0.0, Color(0.95, 0.2, 0.03), 0.9], [0.4, 0.01, Color(1.0, 0.6, 0.18), 1.3]]:
+		k.cur_emis = layer[3]
+		var up := Vector3(0, layer[1], 0)
+		for i in 3:
+			var w0: Vector3 = side * lerpf(wa, wb, i / 3.0) * 0.5 * layer[0]
+			var w1: Vector3 = side * lerpf(wa, wb, (i + 1) / 3.0) * 0.5 * layer[0]
+			k.quad(pts[i] + w0 + up, pts[i] - w0 + up, pts[i + 1] - w1 + up, pts[i + 1] + w1 + up, layer[2], Vector3.UP)
+	k.cur_emis = 0.0
 
 
 ## The mesh kit of the chunk that world point p falls in.
@@ -278,13 +309,19 @@ static func _brazier(k: MK, c: Vector3, s: float, rf: Array) -> void:
 	k.cur_aux = 1.0
 
 
-## The room's beacon: a wide stone fire bowl on a plinth with a faint ember in it (so it can be found in the dark).
+## The room's beacon: a wide stone fire bowl on a plinth with embers in it (so it can be found in the dark).
 static func _beacon(k: MK, c: Vector3, rf: Array) -> void:
 	k.cur_aux = 0.0
 	k.cyl(0.75, 0.9, 0.35, c + Vector3(0, 0.17, 0), Color("4a4650"), Vector3.ZERO, -1, 8)
 	k.cyl(0.32, 0.42, 0.8, c + Vector3(0, 0.75, 0), Color("3a3640"), Vector3.ZERO, -1, 8)
 	k.cyl(0.8, 0.45, 0.35, c + Vector3(0, 1.3, 0), Color("4e4048"), Vector3.ZERO, -1, 10)
-	k.cyl(0.7, 0.7, 0.04, c + Vector3(0, 1.46, 0), Color(0.9, 0.3, 0.08), Vector3.ZERO, 0.35, 10)
+	k.cyl(0.7, 0.7, 0.04, c + Vector3(0, 1.46, 0), Color(0.22, 0.04, 0.015), Vector3.ZERO, 0.9, 10)
+	for i in 11:
+		var a := i * 2.4      # the golden angle: coals spread evenly, never in rows
+		var rr := 0.17 * sqrt(i + 0.3)
+		var hot := fposmod(i * 0.618, 1.0)
+		k.ball(0.11 + 0.05 * hot, c + Vector3(cos(a) * rr, 1.5, sin(a) * rr), Color(0.75, 0.13, 0.02).lerp(Color(1.0, 0.45, 0.1), hot),
+			Vector3(1.2, 0.7, 1.0), Vector3(0, i * 50.0, 0), 0.9 + 0.3 * hot, 6, 3)
 	rf.append([c + Vector3(0, 1.4, 0), Vector2(1.3, 2.0)])
 	k.cur_aux = 1.0
 

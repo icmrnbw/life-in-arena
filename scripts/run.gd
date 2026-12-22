@@ -2161,6 +2161,10 @@ func use_item_for(h: Hero, idx: int) -> bool:
 		return false
 	if it.get("cd", 0.0) > 0.0:
 		return false
+	if h.in_camp and d.get("kind", "") == "consumable":     # the fountain heals for free here
+		if h == hero:
+			toast("Save it for the fight!", Art.palette.get("gold", Color.GOLD))
+		return false
 	match d["active"]:
 		"sprint":
 			h.sprint_t = 3.0

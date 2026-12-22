@@ -4,6 +4,7 @@ extends "res://tests/test_regressions.gd"
 ##   godot --headless --path . res://tests/test_layout.tscn [-- --langs=ru,de --sizes=2400x1080 --only=shop]
 ## Exit code 0 = all pass, 1 = failures.
 
+const Minimap := preload("res://scripts/ui/minimap.gd")
 const SIZES := [Vector2i(2400, 1080), Vector2i(1920, 1080)]   # a 20:9 phone, and the narrowest one: 16:9
 const TOL := 2.0
 const WEATHERS := ["clear", "rain", "storm", "fog", "gale", "emberfall", "bloodmoon"]
@@ -184,6 +185,9 @@ func _new_run(hero: String, wave: int, cfg := {}) -> Run:
 	r.setup(hero, wave, cfg)
 	sv.add_child(r)
 	r.set_process(false)
+	# two items to use: the buttons for them stand next to the skills
+	for id in DB.ITEM_ORDER.filter(func(i): return DB.ITEMS[i].has("active")).slice(0, 2):
+		r.hero.items.append({"id": id, "cd": 0.0, "charges": 1})
 	return r
 
 
@@ -251,6 +255,13 @@ func _fights() -> void:
 					break
 		await _fight_shot(r, "fight wave %d" % w)
 		await free_run(r)
+	if view.size.x < 1300.0:      # the narrow screen: every hero's own meter next to the wave line
+		for id in DB.HERO_ORDER:
+			var hr := _new_run(id, 1)
+			await _settle()
+			start_wave(hr)
+			await _fight_shot(hr, "fight " + id)
+			await free_run(hr)
 	var d := _new_run("chronomancer", 4, Modes.config("classic", "hard"))
 	await _settle()
 	d.duel.offer = {"hero": "chronomancer", "level": 18, "gold": 450}
@@ -272,6 +283,7 @@ func _fights() -> void:
 
 func _fight_shot(r: Run, where: String) -> void:
 	r.hud.banner_box.visible = false
+	r.hud.controls._process(0.0)
 	r.hud._process(0.0)
 	await _settle(3)
 	r.hud._process(0.0)
@@ -299,6 +311,7 @@ func _hints(hud) -> void:
 		hud.show_toast(t, Color.GOLD)
 		hud.show_toast("Inventory full (sell something)", Color.WHITE)
 		hud.show_toast("Learn it first (tap +)", Color.WHITE)
+		hud.controls._process(0.0)
 		hud.tick_hints(0.01)
 		hud.hint_pill.modulate.a = 1.0
 		await _settle(2)
@@ -501,6 +514,8 @@ func _overlaps(hud, where: String) -> void:
 	for k in blocks:
 		drawn[k] = []
 		_shown(blocks[k], drawn[k])
+		if String(k).begins_with("item button") and blocks[k].is_visible_in_tree():   # drawn by the layer behind it
+			drawn[k].append_array(_disc(_rect(blocks[k])))
 	var hero := Rect2(view.get_center() - Vector2(70, 80), Vector2(140, 170))
 	var ks := blocks.keys()
 	for i in ks.size():
@@ -509,6 +524,14 @@ func _overlaps(hud, where: String) -> void:
 		for j in range(i + 1, ks.size()):
 			if drawn[ks[i]].any(func(a): return drawn[ks[j]].any(func(b): return a.grow(-1.0).intersects(b.grow(-1.0)))):
 				_note("%s over %s" % [ks[i], ks[j]], where)
+
+
+## A round button as three rects, so that two of them may sit corner to corner.
+func _disc(r: Rect2) -> Array:
+	var out := []
+	for s in [Vector2(1.0, 0.38), Vector2(0.71, 0.71), Vector2(0.38, 1.0)]:
+		out.append(Rect2(r.get_center() - r.size * s * 0.5, r.size * s))
+	return out
 
 
 ## Rects of everything n draws. A label is as wide as its text, not as its box.
@@ -532,7 +555,10 @@ func _shown(n: Node, out: Array) -> void:
 			r.size.x = w
 		out.append(r)
 		return
-	if c is BaseButton or c is PanelContainer or c is TextureRect or c is ProgressBar or c is SkillButton:
+	if c is SkillButton:
+		out.append_array(_disc(_rect(c)))
+		return
+	if c is BaseButton or c is PanelContainer or c is TextureRect or c is ProgressBar or c is Minimap:
 		out.append(_rect(c))
 		return
 	for k in n.get_children():

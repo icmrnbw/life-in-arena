@@ -35,6 +35,7 @@ var dissolve := 0.0
 var glow_boost := 0.0
 var shadow_alpha := 1.0
 var style := "biped"
+var weapon_shown := true      # false: the right hand is empty (Skyspear's spear is out)
 var hs := 1.0
 var _phase := 0.0
 var _acc := 0.0
@@ -276,6 +277,10 @@ func _exit_tree() -> void:
 
 # ------------------------------------------------------------------ API
 
+## Takes the weapon out of the hand (Skyspear's thrown spear) or gives it back.
+func show_weapon(on: bool) -> void:
+	weapon_shown = on
+
 func set_state(s: String) -> void:
 	match s:
 		"idle", "run", "sit":
@@ -483,6 +488,8 @@ func _overlay(anim: Dictionary, p: float, override: Dictionary) -> void:
 			var base: Vector3 = R.get(n, Vector3.ZERO)
 			R[n] = base.lerp(v, w)
 
+const NO_SCALE := Vector3(0.001, 0.001, 0.001)
+
 func _apply_pose(k: float) -> void:
 	for i in bnames.size():
 		var n := bnames[i]
@@ -494,7 +501,7 @@ func _apply_pose(k: float) -> void:
 		cur_s[i] = (cur_s[i] as Vector3).lerp(ts, k)
 		skel.set_bone_pose_rotation(i, cur_q[i])
 		skel.set_bone_pose_position(i, cur_p[i])
-		skel.set_bone_pose_scale(i, cur_s[i])
+		skel.set_bone_pose_scale(i, cur_s[i] if weapon_shown or n != "weapon_r" else NO_SCALE)
 
 # ------------------------------------------------------------------ loops
 
