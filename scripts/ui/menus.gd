@@ -61,8 +61,13 @@ static func title_screen(on_play: Callable, on_heroes := Callable(), on_continue
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	center.add_child(v)
 	shrink_to_fit(v, center)
-	var t := _outlined(UIK.label("EMBERPIT", "TitleLabel", 104, UIK.col("ember", Color(1, 0.5, 0.2))), 14)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var t := TextureRect.new()
+	t.name = "Logo"
+	t.texture = load("res://art/logo.png")
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.custom_minimum_size = Vector2(620, 162)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(t)
 	var sub := _outlined(UIK.label("Hero Arena Survival", "", 30, UIK.col("text", Color(0.95, 0.92, 0.85))), 8)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -144,23 +149,28 @@ static func title_screen(on_play: Callable, on_heroes := Callable(), on_continue
 	else:
 		var tip := _outlined(UIK.label("Survive 20 waves in the Pit. 3 lives. Shop between waves.", "SmallLabel", 20, UIK.col("dim", Color(0.75, 0.7, 0.62))), 6)
 		tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tip.custom_minimum_size = Vector2(620, 0)
 		v.add_child(tip)
 	if not Game.prev_crash.is_empty():
 		v.add_child(_crash_notice())
 	return root
 
 
-## Scales `c` (the child of the CenterContainer `center`) down when it is taller than the screen, and keeps it centred.
+## Scales `c` (the child of the CenterContainer `center`) down when it is taller than the screen or wider than its
+## column, and keeps it centred.
 static func shrink_to_fit(c: Control, center: Container) -> void:
 	var fit := func():
 		if not is_instance_valid(c) or not c.is_inside_tree():
 			return
-		var vh := c.get_viewport_rect().size.y - 8.0
+		# the column's own width: `center` itself grows with a child that is too wide
+		var col := (center.anchor_right - center.anchor_left) * center.get_parent_area_size().x + center.offset_right - center.offset_left
+		var room := Vector2(col, c.get_viewport_rect().size.y) - Vector2(8, 8)
 		c.pivot_offset = c.size * 0.5
-		var k := minf(1.0, vh / maxf(1.0, c.size.y))
+		var k := minf(1.0, minf(room.x / maxf(1.0, c.size.x), room.y / maxf(1.0, c.size.y)))
 		c.scale = Vector2(k, k)
-		if k < 1.0:   # taller than the screen: the container can't centre it, so do it here
-			c.position.y = (vh + 8.0 - c.size.y) * 0.5
+		if k < 1.0:   # larger than its place: the container can't centre it, so do it here
+			c.position = (room + Vector2(8, 8) - c.size) * 0.5
 	c.resized.connect(fit)
 	center.sort_children.connect(fit)
 	c.ready.connect(func():
@@ -296,10 +306,98 @@ static func settings_panel(on_close: Callable) -> Control:
 	pv.name = "PrivacyButton"
 	pv.pressed.connect(func(): OS.shell_open(Game.PRIVACY_URL))
 	links.add_child(pv)
+	var cr := UIK.button("Credits", "", Vector2(180, 64))
+	cr.name = "CreditsButton"
+	cr.pressed.connect(func():
+		var hold := {}
+		hold["p"] = credits(func(): (hold["p"] as Control).queue_free())
+		root.add_child(hold["p"]))
+	links.add_child(cr)
 	var vs := String(ProjectSettings.get_setting("application/config/version", "?"))
 	var ver := UIK.label(L.f("Version %s", [vs]), "SmallLabel", 16, UIK.col("dim", Color(0.75, 0.7, 0.62)))
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(ver)
+	return root
+
+
+const FONT_NOTICES := """Alegreya SC (titles): Copyright 2011 The Alegreya Project Authors (https://github.com/huertatipografica/Alegreya)
+New Rocker (logo): Copyright (c) 2012 Pablo Impallari, Brenda Gallo, Rodrigo Fuenzalida, with Reserved Font Name New Rocker
+Noto Sans, Noto Sans Thai, Noto Sans Arabic: Copyright 2015-2020 Google LLC
+Noto Sans CJK: Copyright 2014-2021 Adobe (http://www.adobe.com/)
+All of them under the SIL Open Font License 1.1, printed below."""
+
+
+## What the game is made with. The engine, its libraries and the fonts are free to use as long as these notices come along.
+static func credits(on_close: Callable) -> Control:
+	var root := _base()
+	root.name = "CreditsPanel"
+	root.process_mode = Node.PROCESS_MODE_ALWAYS
+	var shade := ColorRect.new()
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0, 0, 0, 0.6)
+	root.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(center)
+	var frame := UIK.panel("FramePanel")
+	frame.custom_minimum_size = Vector2(1000, 660)
+	center.add_child(frame)
+	shrink_to_fit(frame, center)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	frame.add_child(v)
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var t := _outlined(UIK.label("Credits", "TitleLabel", 40, UIK.col("gold", Color.GOLD)))
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	var close := UIK.button("Close", "", Vector2(150, 64))
+	close.name = "CloseButton"
+	close.pressed.connect(on_close)
+	head.add_child(close)
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 8)
+	sc.add_child(list)
+	# legal texts stay in English, word for word
+	var para := func(txt: String, size: int, color: Color, variation := "") -> void:
+		var l := UIK.label(txt, variation, size, color)
+		l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		list.add_child(l)
+	var gold: Color = UIK.col("gold", Color.GOLD)
+	var body: Color = UIK.col("text", Color(0.95, 0.9, 0.82))
+	var dim: Color = UIK.col("dim", Color(0.75, 0.7, 0.62))
+	para.call("Emberpit %s" % String(ProjectSettings.get_setting("application/config/version", "")), 28, gold, "HeadLabel")
+	para.call("Models, effects, music and sounds are made in code for this game.", 20, body)
+	para.call("Godot Engine", 26, gold, "HeadLabel")
+	para.call("This game uses Godot Engine, available under the following license:\n\n" + Engine.get_license_text().strip_edges(), 17, body)
+	para.call("Fonts", 26, gold, "HeadLabel")
+	para.call(FONT_NOTICES, 17, body)
+	para.call("Libraries inside Godot Engine", 26, gold, "HeadLabel")
+	var libs := []
+	for x in Engine.get_copyright_info():
+		for p in x["parts"]:
+			libs.append("%s: (c) %s. %s" % [x["name"], "; ".join(p["copyright"]), p["license"]])
+	for i in range(0, libs.size(), 12):    # short blocks: only those on screen are drawn
+		para.call("\n".join(libs.slice(i, i + 12)), 15, dim)
+	var lic := Engine.get_license_info()
+	for k in lic:
+		para.call(k, 20, gold)
+		var block := ""
+		for part in String(lic[k]).split("\n\n"):
+			block += ("\n\n" if block != "" else "") + part
+			if block.length() > 1500:
+				para.call(block, 15, dim)
+				block = ""
+		if block != "":
+			para.call(block, 15, dim)
+	UIK.pass_touch(sc)
 	return root
 
 
@@ -374,6 +472,9 @@ static func hero_select(on_start: Callable, on_back: Callable, cfg := {}) -> Con
 		title.add_theme_font_size_override("font_size", 32)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	title.custom_minimum_size = Vector2(100, 0)
+	title.resized.connect(func(): UIK.fit_words(title, title.size.x, 2 if title.size.x < 560.0 else 1, false))
 	head.add_child(title)
 	var start := UIK.button("Begin Run", "PrimaryButton", Vector2(220, 72))
 	start.add_theme_font_size_override("font_size", 28)
@@ -386,14 +487,19 @@ static func hero_select(on_start: Callable, on_back: Callable, cfg := {}) -> Con
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.custom_minimum_size = Vector2(5 * TILE_W + 4 * 8 + 12, 0)
+	var narrow := _narrow()
+	var cols := 4 if narrow else 5
+	scroll.custom_minimum_size = Vector2(cols * TILE_W + (cols - 1) * 8 + 12, 0)
 	body.add_child(scroll)
 	var grid := GridContainer.new()
-	grid.columns = 5
+	grid.columns = cols
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	scroll.add_child(grid)
-	var detail_holder := MarginContainer.new()
+	# the card scrolls on its own: a long hero in a long language never pushes the screen past the bottom edge
+	var detail_holder := ScrollContainer.new()
+	detail_holder.name = "DetailScroll"
+	detail_holder.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	detail_holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	detail_holder.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(detail_holder)
@@ -402,15 +508,14 @@ static func hero_select(on_start: Callable, on_back: Callable, cfg := {}) -> Con
 	var refresh := func():
 		for id in state["tiles"]:
 			var tile: Control = state["tiles"][id]
-			var on: bool = id == state["sel"]
-			var dim := 1.0 if on else 0.66
-			if not can.call(id):
-				dim *= 0.55
-			tile.modulate = Color(dim, dim * 0.96, dim * 0.92)
-			(tile.get_meta("ring") as Control).visible = on
+			(tile.get_meta("ring") as Control).visible = id == state["sel"]
 		for c in detail_holder.get_children():
-			c.queue_free()
-		detail_holder.add_child(_hero_detail(state["sel"], can.call(state["sel"])))
+			if not c is ScrollBar:
+				c.queue_free()
+		var card := _hero_detail(state["sel"], can.call(state["sel"]), narrow)
+		UIK.pass_touch(card)
+		detail_holder.add_child(card)
+		detail_holder.scroll_vertical = 0
 		start.disabled = not can.call(state["sel"])
 	var order: Array = DB.STARTERS.duplicate()
 	for id in DB.HERO_ORDER:
@@ -440,6 +545,18 @@ static func hero_select(on_start: Callable, on_back: Callable, cfg := {}) -> Con
 const TILE_W := 136.0
 
 
+## Places a square icon at the left (0), middle (0.5) or right (1) of its parent, y px from the top.
+static func _pin(ic: TextureRect, side: float, y: float) -> TextureRect:
+	var w := ic.custom_minimum_size.x
+	ic.anchor_left = side
+	ic.anchor_right = side
+	ic.offset_left = -w * side
+	ic.offset_right = w * (1.0 - side)
+	ic.offset_top = y
+	ic.offset_bottom = y + w
+	return ic
+
+
 static func _fit(l: Label) -> Label:
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.clip_text = true
@@ -453,10 +570,12 @@ static func _shrink(l: Label) -> void:
 
 
 ## "Physical" / "Magic" / "Mixed" in its colour, so a team can see who covers armored and warded foes.
-static func _dmg_label(id: String, size: int, long := false) -> Label:
+static func _dmg_label(id: String, size: int, long := false, trim := true) -> Label:
 	var dt: Dictionary = DB.DMG_TYPES[DB.hero_dmg_type(id)]
 	var txt: String = L.t({"phys": "Deals physical damage", "magic": "Deals magic damage", "mixed": "Deals mixed damage"}[DB.hero_dmg_type(id)]) if long else L.t(dt["name"])
-	var l := _fit(UIK.label(txt, "SmallLabel", size, dt["color"]))
+	var l := UIK.label(txt, "SmallLabel", size, dt["color"])
+	if trim:
+		_fit(l)
 	l.name = "DmgType"
 	return l
 
@@ -465,41 +584,55 @@ static func difficulty_name(n: int) -> String:
 	return L.t(["Easy", "Easy", "Medium", "Hard"][clampi(n, 0, 3)])
 
 
-## Small roster tile: portrait, name, playstyle tag. The whole tile is a button.
+## The narrowest phones (16:9) get smaller text in the wide cards.
+static func _narrow() -> bool:
+	return (Engine.get_main_loop() as SceneTree).root.get_visible_rect().size.x < 1420.0
+
+
 ## True while a new player (fewer than DB.STARTER_RUNS finished runs) should see this hero marked as an easy first pick.
 static func starter_badge(id: String) -> bool:
 	return id in DB.STARTERS and int(Profile.d()["totals"]["runs"]) < DB.STARTER_RUNS
 
 
+## Small roster tile: portrait, name, playstyle tag; a star on easy first picks, the damage type in the corner.
+## The whole tile is a button.
 static func _hero_tile(id: String, open := true) -> Control:
 	var d: Dictionary = DB.HEROES[id]
 	var holder := MarginContainer.new()
 	holder.custom_minimum_size = Vector2(TILE_W, 0)
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var card := UIK.panel("FramePanel")
+	var card := UIK.panel("CardPanel")
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	holder.add_child(card)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_child(v)
-	var por := UIK.icon_rect("portrait_" + id, 84)
-	por.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(por)
-	var n := _fit(_outlined(UIK.label(d["name"], "", 16 if String(d["name"]).length() <= 9 else 14, UIK.col("ember", Color(1, 0.55, 0.25))), 5))
+	var pic := Control.new()
+	pic.custom_minimum_size = Vector2(0, 82)
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(pic)
+	var por := _pin(UIK.icon_rect("portrait_" + id, 82), 0.5, 0.0)
+	pic.add_child(por)
+	if not open:
+		por.modulate = Color(0.4, 0.38, 0.36)
+		pic.add_child(_pin(UIK.icon_rect("lock", 40), 0.5, 20.0))
+	if starter_badge(id):
+		var badge := _pin(UIK.icon_rect("star", 26), 0.0, 0.0)
+		badge.name = "StarterBadge"
+		pic.add_child(badge)
+	var kinds: Array = {"phys": ["attack"], "magic": ["spark"]}.get(DB.hero_dmg_type(id), ["spark", "attack"])
+	for i in kinds.size():
+		var dt := _pin(UIK.icon_rect(kinds[i], 22), 1.0, i * 25.0)
+		dt.name = "DmgType%d" % i
+		pic.add_child(dt)
+	var n := _fit(UIK.label(d["name"], "HeadLabel", 17, UIK.col("ember", Color(1, 0.55, 0.25)) if open else Color(0.62, 0.58, 0.52)))
+	n.add_theme_constant_override("outline_size", 4)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(n)
-	var t := _fit(UIK.label(L.t(d.get("tag", "")) if open else L.t("Locked"), "SmallLabel", 15, UIK.col("gold", Color.GOLD) if open else Color(0.7, 0.66, 0.6)))
+	var t := _fit(UIK.label(L.t(d.get("tag", "")) if open else L.t("Locked"), "SmallLabel", 16, UIK.col("gold", Color.GOLD) if open else Color(0.62, 0.58, 0.52)))
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	if starter_badge(id):
-		var badge := _fit(_outlined(UIK.label("Good first pick", "SmallLabel", 13, Color(0.55, 0.95, 0.55)), 4))
-		badge.name = "StarterBadge"
-		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(badge)
-	var dt := _dmg_label(id, 13)
-	dt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(dt)
 	# selection ring: a bright frame drawn over the tile
 	var ring := Panel.new()
 	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -525,81 +658,97 @@ static func _hero_tile(id: String, open := true) -> Control:
 
 
 ## Details of one hero: who they are, how they play, and their skills.
-static func _hero_detail(id: String, open := true) -> Control:
+static func _hero_detail(id: String, open := true, narrow := false) -> Control:
 	var d: Dictionary = DB.HEROES[id]
+	var px := 0 if narrow else 2   # text size step
 	var card := UIK.panel("FramePanel")
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
+	v.add_theme_constant_override("separation", 6)
 	card.add_child(v)
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 12)
 	v.add_child(top)
-	top.add_child(UIK.icon_rect("portrait_" + id, 96))
+	var pic := UIK.icon_rect("portrait_" + id, 112 if narrow else 136)
+	pic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	top.add_child(pic)
 	var names := VBoxContainer.new()
 	names.add_theme_constant_override("separation", 0)
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(names)
-	names.add_child(_fit(_outlined(UIK.label(d["name"], "TitleLabel", 32, UIK.col("ember", Color(1, 0.55, 0.25))), 6)))
-	names.add_child(_fit(UIK.label(L.t(d["title"]), "", 19, UIK.col("text", Color(0.95, 0.9, 0.82)))))
+	names.add_child(_fit(_outlined(UIK.label(d["name"], "TitleLabel", 34 + px, UIK.col("ember", Color(1, 0.55, 0.25))), 6)))
+	names.add_child(_fit(UIK.label(L.t(d["title"]), "", 20 + px, UIK.col("text", Color(0.95, 0.9, 0.82)))))
 	var stat_names := {"str": "Strength", "agi": "Agility", "int": "Intellect"}
-	var role := UIK.label("%s · %s · %s" % [L.t(d.get("tag", "")), L.t(d["role"]), L.t(stat_names[d["primary"]])], "SmallLabel", 17, UIK.col("dim", Color(0.75, 0.7, 0.62)))
+	var role := UIK.label("%s · %s · %s" % [L.t(d.get("tag", "")), L.t(d["role"]), L.t(stat_names[d["primary"]])], "SmallLabel", 17 + px, UIK.col("dim", Color(0.75, 0.7, 0.62)))
 	role.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	role.custom_minimum_size = Vector2(120, 0)
 	names.add_child(role)
-	var diff := UIK.label(L.f("Difficulty: %s", [difficulty_name(int(d.get("difficulty", 1)))]), "SmallLabel", 17, UIK.col("gold", Color.GOLD))
-	names.add_child(diff)
-	names.add_child(_dmg_label(id, 17, true))
+	var facts := HFlowContainer.new()
+	facts.add_theme_constant_override("h_separation", 22)
+	facts.add_theme_constant_override("v_separation", 0)
+	names.add_child(facts)
+	facts.add_child(UIK.label(L.f("Difficulty: %s", [difficulty_name(int(d.get("difficulty", 1)))]), "SmallLabel", 17 + px, UIK.col("gold", Color.GOLD)))
+	facts.add_child(_dmg_label(id, 17 + px, true, false))
 	var mp := Meta.mastery_progress(id)
-	var ml := UIK.label(L.f("Mastery %d", [Meta.mastery(id)]) + ("  ·  %d / %d" % [mp[0], mp[1]] if int(mp[1]) > 0 else "  ·  " + L.t("Master")), "SmallLabel", 17, PlayMenu.SOUL_COL)
+	var ml := UIK.label(L.f("Mastery %d", [Meta.mastery(id)]) + ("  ·  %d / %d" % [mp[0], mp[1]] if int(mp[1]) > 0 else "  ·  " + L.t("Master")), "SmallLabel", 17 + px, PlayMenu.SOUL_COL)
 	ml.name = "MasteryLabel"
 	ml.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	names.add_child(ml)
-	if open:
-		names.add_child(_fit(UIK.label("Tap again to start", "SmallLabel", 16, UIK.col("dim", Color(0.75, 0.7, 0.62)))))
-	else:
+	facts.add_child(ml)
+	if starter_badge(id):
+		facts.add_child(UIK.label("Good first pick", "SmallLabel", 17 + px, Color(0.55, 0.95, 0.55)))
+	if not open:
 		var pr := Profile.progress(id)
-		var lk := UIK.label(L.f("Locked: %s (%d / %d)", [L.t(Modes.UNLOCKS.get(id, {}).get("text", "")), pr[0], pr[1]]), "SmallLabel", 17, UIK.col("danger", Color(1, 0.45, 0.4)).lightened(0.2))
+		var lk := UIK.label(L.f("Locked: %s (%d / %d)", [L.t(Modes.UNLOCKS.get(id, {}).get("text", "")), pr[0], pr[1]]), "SmallLabel", 17 + px, UIK.col("danger", Color(1, 0.45, 0.4)).lightened(0.2))
 		lk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lk.custom_minimum_size = Vector2(120, 0)
 		lk.name = "LockLabel"
 		names.add_child(lk)
-	var ps := UIK.label(L.t(d["playstyle"]), "", 17, UIK.col("text", Color(0.95, 0.9, 0.82)))
+	var ps := UIK.label(L.t(d["playstyle"]), "", 18 + px, UIK.col("text", Color(0.95, 0.9, 0.82)))
 	ps.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ps.add_theme_constant_override("line_spacing", -3)
 	ps.custom_minimum_size = Vector2(200, 0)
 	v.add_child(ps)
-	var skills: Array = d["skills"].duplicate()
-	var keys := ["Q", "W", "E", "R"]
-	if d.has("beast_skills"):
-		skills = [d["skills"][0], d["skills"][1], d["beast_skills"][0], d["beast_skills"][1], d["skills"][2], d["skills"][3]]
-		keys = ["Q", "W", "Q·" + L.t("beast"), "W·" + L.t("beast"), "E", "R"]
+	v.add_child(HSeparator.new())
 	var grid := GridContainer.new()
 	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 4)
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 10)
 	v.add_child(grid)
-	for i in skills.size():
-		var sid: String = skills[i]
-		var sd: Dictionary = DB.SKILLS[sid]
+	for sk in hero_skills(id):
+		var sid: String = sk[0]
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
+		row.add_theme_constant_override("separation", 10)
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(row)
-		var sic := UIK.icon_rect(sid, 46 if skills.size() <= 4 else 40)
+		var sic := UIK.icon_rect(sid, 48 if narrow else 58)
 		sic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		row.add_child(sic)
 		var tv := VBoxContainer.new()
 		tv.add_theme_constant_override("separation", 0)
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(tv)
-		tv.add_child(UIK.label("%s  %s" % [keys[i], L.t(sd["name"])], "", 17, UIK.col("gold", Color.GOLD)))
-		var dl := UIK.label(L.t(sd["desc"]), "SmallLabel", 15 if skills.size() <= 4 else 14, UIK.col("text", Color(0.9, 0.86, 0.8)))
+		var sn := UIK.label(UIK.skill_title(sid, sk[1], sk[2]), "HeadLabel", 18 + px, UIK.col("gold", Color.GOLD))
+		sn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sn.custom_minimum_size = Vector2(150, 0)
+		tv.add_child(sn)
+		var dl := UIK.label(L.t(DB.SKILLS[sid]["desc"]), "SmallLabel", 16 + px, UIK.col("text", Color(0.9, 0.86, 0.8)))
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		dl.add_theme_constant_override("line_spacing", -3)
 		dl.custom_minimum_size = Vector2(150, 0)
 		tv.add_child(dl)
 	return card
+
+
+## [skill id, slot, form] of every skill a hero has; a second set ("beast") comes right after the first two.
+static func hero_skills(id: String) -> Array:
+	var d: Dictionary = DB.HEROES[id]
+	var sk: Array = d["skills"]
+	var out := [[sk[0], 0, ""], [sk[1], 1, ""]]
+	if d.has("beast_skills"):
+		out.append([d["beast_skills"][0], 0, "beast"])
+		out.append([d["beast_skills"][1], 1, "beast"])
+	out.append([sk[2], 2, ""])
+	out.append([sk[3], 3, ""])
+	return out
 
 
 # ---------------------------------------------------------------- end screen
@@ -616,29 +765,38 @@ static func end_screen(run: Run, on_again: Callable, on_title: Callable) -> Cont
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(center)
 	var frame := UIK.panel("FramePanel")
-	frame.custom_minimum_size = Vector2(900, 0)
+	frame.custom_minimum_size = Vector2(1080, 0)
 	center.add_child(frame)
 	# a long summary (rewards, unlocks, bounties) never pushes the buttons off a phone screen: the card shrinks to fit
 	shrink_to_fit(frame, center)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
+	v.add_theme_constant_override("separation", 6)
 	frame.add_child(v)
 	var gold := UIK.col("gold", Color(1.0, 0.8, 0.3))
 	if run.result == "training":
 		return _training_end(root, v, on_again, on_title)
-	var t := _outlined(UIK.label(L.t("Victory!") if win else L.t("Defeat"), "TitleLabel", 76 if win else 64, gold.lightened(0.15) if win else UIK.col("danger", Color(0.9, 0.3, 0.3))), 12)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var hd: Dictionary = DB.HEROES[run.hero_id]
+	# headline: the hero's portrait beside the verdict
+	var top := HBoxContainer.new()
+	top.alignment = BoxContainer.ALIGNMENT_CENTER
+	top.add_theme_constant_override("separation", 22)
+	v.add_child(top)
+	var pic := UIK.icon_rect("portrait_" + run.hero_id, 124)
+	if not win:
+		pic.modulate = Color(0.62, 0.58, 0.58)
+	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(pic)
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 0)
+	tv.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(tv)
+	var t := _outlined(UIK.label(L.t("Victory!") if win else L.t("Defeat"), "TitleLabel", 68 if win else 60, gold.lightened(0.15) if win else UIK.col("danger", Color(0.9, 0.3, 0.3))), 12)
 	if win:
 		t.add_theme_color_override("font_shadow_color", Color(1.0, 0.45, 0.1, 0.7))
-		t.add_theme_constant_override("shadow_offset_x", 0)
-		t.add_theme_constant_override("shadow_offset_y", 0)
 		t.add_theme_constant_override("shadow_outline_size", 22)
-	v.add_child(t)
-	var hd: Dictionary = DB.HEROES[run.hero_id]
+	tv.add_child(t)
 	if win:
-		var champ := _outlined(UIK.label("Champion of the Pit", "TitleLabel", 34, UIK.col("ember", Color(1, 0.55, 0.25))), 8)
-		champ.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(champ)
+		tv.add_child(_outlined(UIK.label("Champion of the Pit", "HeadLabel", 30, UIK.col("ember", Color(1, 0.55, 0.25))), 7))
 	var sub_text: String = L.f("%s survived all 20 waves." if win else "%s fell in the Pit.", [hd["name"]])
 	if run.mode == "endless":
 		sub_text = L.f("%s held out until wave %d.", [hd["name"], run.max_wave_reached])
@@ -650,14 +808,18 @@ static func end_screen(run: Run, on_again: Callable, on_title: Callable) -> Cont
 	if not run.companions.is_empty():
 		sub_text += " " + L.f("Allies: %s.", [", ".join(run.companions.map(func(c): return c.data["name"]))])
 	var sub := UIK.label(sub_text, "", 22, UIK.col("text", Color(0.95, 0.9, 0.82)))
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(sub)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.custom_minimum_size = Vector2(620, 0)
+	tv.add_child(sub)
 	v.add_child(_run_summary(run))
+	v.add_child(HSeparator.new())
 	var body := HBoxContainer.new()
-	body.add_theme_constant_override("separation", 30)
+	body.add_theme_constant_override("separation", 44)
 	v.add_child(body)
-	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", -6)
+	var left := GridContainer.new()
+	left.columns = 2
+	left.add_theme_constant_override("h_separation", 24)
+	left.add_theme_constant_override("v_separation", 2)
 	body.add_child(left)
 	var rows := [
 		["Duels won", "%d / %d" % [run.max_wave_reached, Duel.LADDER_ROUNDS]] if run.duel.ladder() else
@@ -670,87 +832,124 @@ static func end_screen(run: Run, on_again: Callable, on_title: Callable) -> Cont
 		["Time", UIK.fmt_time(run.run_time)],
 	]
 	for r in rows:
-		var h := HBoxContainer.new()
-		var a := UIK.label(L.t(r[0]), "", 21, UIK.col("dim", Color(0.75, 0.7, 0.62)))
-		a.custom_minimum_size = Vector2(190, 0)
-		h.add_child(a)
-		h.add_child(UIK.label(r[1], "", 21, UIK.col("text", Color(0.95, 0.9, 0.82))))
-		left.add_child(h)
+		left.add_child(UIK.label(L.t(r[0]), "", 22, UIK.col("dim", Color(0.75, 0.7, 0.62)).lightened(0.1)))
+		var val := UIK.label(r[1], "", 22, UIK.col("text", Color(0.95, 0.9, 0.82)))
+		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		left.add_child(val)
 	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", -4)
+	right.add_theme_constant_override("separation", 2)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(right)
-	right.add_child(UIK.label("Damage dealt", "", 21, UIK.col("gold", Color.GOLD)))
+	right.add_child(UIK.label("Damage dealt", "HeadLabel", 22, UIK.col("gold", Color.GOLD)))
 	var db: Dictionary = run.stats["damage_by"]
 	var keys := db.keys()
 	keys.sort_custom(func(x, y): return db[x] > db[y])
-	var total := 0.0
-	for k in keys:
-		total += db[k]
-	for i in mini(7, keys.size()):
+	# names, bars and numbers line up in columns; each bar is drawn against the strongest source
+	var dmg := GridContainer.new()
+	dmg.name = "DamageGrid"
+	dmg.columns = 3
+	dmg.add_theme_constant_override("h_separation", 14)
+	dmg.add_theme_constant_override("v_separation", 0)
+	right.add_child(dmg)
+	for i in mini(6, keys.size()):
 		var k: String = keys[i]
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		var nl := UIK.label(L.t(k), "SmallLabel", 19, UIK.col("text", Color(0.95, 0.9, 0.82)))
-		nl.custom_minimum_size = Vector2(170, 0)
-		row.add_child(nl)
-		var b := UIK.bar("XpBar", UIK.col("ember", Color(1, 0.5, 0.2)), Vector2(200, 16))
-		b.value = db[k] / maxf(1.0, total)
+		dmg.add_child(UIK.label(source_name(k), "SmallLabel", 20, UIK.col("text", Color(0.95, 0.9, 0.82))))
+		var b := UIK.bar("FlowBar" if i > 0 else "XpBar", UIK.col("ember", Color(1, 0.5, 0.2)), Vector2(200, 18))
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		row.add_child(b)
-		row.add_child(UIK.label(_short(db[k]), "SmallLabel", 19, UIK.col("dim", Color(0.75, 0.7, 0.62))))
-		right.add_child(row)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_grow_bar(b, db[k] / maxf(1.0, db[keys[0]]), 0.25 + 0.08 * i)
+		dmg.add_child(b)
+		var n := UIK.label(_short(db[k]), "SmallLabel", 20, UIK.col("dim", Color(0.75, 0.7, 0.62)).lightened(0.1))
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		dmg.add_child(n)
 	if keys.is_empty():
-		right.add_child(UIK.label("-", "SmallLabel", 17))
+		right.add_child(UIK.label("-", "SmallLabel", 18))
+	v.add_child(_end_buttons("Play Again", on_again, on_title))
+	return root
+
+
+## A damage source of Run.stats["damage_by"] in the player's language.
+static func source_name(tag: String) -> String:
+	return L.f("%s (ally)", [tag.trim_suffix(" (ally)")]) if tag.ends_with(" (ally)") else L.t(tag)
+
+
+static func _end_buttons(go: String, on_go: Callable, on_title: Callable) -> Control:
 	var btns := HBoxContainer.new()
 	btns.alignment = BoxContainer.ALIGNMENT_CENTER
 	btns.add_theme_constant_override("separation", 20)
-	v.add_child(btns)
-	var again := UIK.button("Play Again", "PrimaryButton", Vector2(260, 88))
+	var again := UIK.button(go, "PrimaryButton", Vector2(300, 88))
 	again.name = "AgainButton"
-	again.add_theme_font_size_override("font_size", 28)
-	again.pressed.connect(on_again)
+	again.add_theme_font_size_override("font_size", 30)
+	again.pressed.connect(on_go)
 	btns.add_child(again)
-	var tt := UIK.button("Title", "", Vector2(200, 88))
+	var tt := UIK.button("Title", "", Vector2(210, 88))
 	tt.pressed.connect(on_title)
 	btns.add_child(tt)
-	var fb := UIK.button("Feedback", "", Vector2(200, 88))
+	var fb := UIK.button("Feedback", "", Vector2(210, 88))
 	fb.name = "FeedbackButton"
 	fb.pressed.connect(func(): OS.shell_open(Game.feedback_url()))
 	btns.add_child(fb)
-	return root
+	return btns
+
+
+## The bar fills from empty when the screen opens.
+static func _grow_bar(b: ProgressBar, to: float, delay: float) -> void:
+	b.value = 0.0
+	b.ready.connect(func():
+		var tw := b.create_tween()
+		tw.tween_interval(delay)
+		tw.tween_property(b, "value", to, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT))
+
+
+## A label whose number runs up from zero when the screen opens. fmt takes the number: func(n) -> String.
+static func _count_up(l: Label, to: int, fmt: Callable, delay := 0.3) -> Label:
+	l.text = fmt.call(to)
+	l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	if to <= 0:
+		return l
+	l.ready.connect(func():
+		var last := [0]
+		var tw := l.create_tween()
+		tw.tween_interval(delay)
+		tw.tween_method(func(x: float):
+			l.text = fmt.call(int(x))
+			if int(x * 12.0 / to) != last[0]:   # a dozen ticks however big the number is
+				last[0] = int(x * 12.0 / to)
+				Audio.play("count", 0.0, 1.0 + 0.04 * last[0]), 0.0, float(to), 0.9).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_callback(func(): l.text = fmt.call(to)))
+	return l
 
 
 ## End of Training: what's next instead of run stats.
 static func _training_end(root: Control, v: VBoxContainer, on_play: Callable, on_title: Callable) -> Control:
-	var t := _outlined(UIK.label("Training complete!", "TitleLabel", 64, UIK.col("gold", Color(1.0, 0.8, 0.3)).lightened(0.15)), 12)
+	v.add_theme_constant_override("separation", 14)
+	var t := _outlined(UIK.label("Training complete!", "TitleLabel", 60, UIK.col("gold", Color(1.0, 0.8, 0.3)).lightened(0.15)), 12)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var lines := ["You know the basics. Now pick a mode and a hero.",
-		"Classic is the full 20 waves. Random Hero and the Daily Run hand you a hero you might not have tried yet.",
-		"Practice gives you any hero, any wave and free gold to learn them."]
-	for s in lines:
-		var l := UIK.label(s, "", 21, UIK.col("text", Color(0.95, 0.9, 0.82)))
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size = Vector2(820, 0)
-		v.add_child(l)
-	var btns := HBoxContainer.new()
-	btns.alignment = BoxContainer.ALIGNMENT_CENTER
-	btns.add_theme_constant_override("separation", 20)
-	v.add_child(btns)
-	var play := UIK.button("Play", "PrimaryButton", Vector2(260, 88))
-	play.name = "AgainButton"
-	play.add_theme_font_size_override("font_size", 30)
-	play.pressed.connect(on_play)
-	btns.add_child(play)
-	var tt := UIK.button("Title", "", Vector2(200, 88))
-	tt.pressed.connect(on_title)
-	btns.add_child(tt)
-	var fb := UIK.button("Feedback", "", Vector2(200, 88))
-	fb.name = "FeedbackButton"
-	fb.pressed.connect(func(): OS.shell_open(Game.feedback_url()))
-	btns.add_child(fb)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 18)
+	v.add_child(row)
+	# the two main modes and the sandbox, one card each
+	for m in ["classic", "delve", "practice"]:
+		var md: Dictionary = Modes.MODES[m]
+		var card := UIK.panel("CardPanel")
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(card)
+		var cv := VBoxContainer.new()
+		cv.add_theme_constant_override("separation", 4)
+		card.add_child(cv)
+		var ic := UIK.icon_rect(md["icon"], 84)
+		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		cv.add_child(ic)
+		var nm := UIK.label(L.t(md["name"]), "HeadLabel", 26, UIK.col("ember", Color(1, 0.55, 0.25)))
+		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cv.add_child(nm)
+		var ds := UIK.label(L.t(md["desc"]), "SmallLabel", 18, UIK.col("text", Color(0.95, 0.9, 0.82)))
+		ds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ds.custom_minimum_size = Vector2(300, 0)
+		cv.add_child(ds)
+	v.add_child(_end_buttons("Play", on_play, on_title))
 	return root
 
 
@@ -760,13 +959,12 @@ static func _run_summary(run: Run) -> Control:
 	v.add_theme_constant_override("separation", 2)
 	var info: Dictionary = run.end_info
 	var line := Modes.label(run.cfg)
+	var l := UIK.label(line, "HeadLabel", 24, UIK.col("gold", Color.GOLD))
 	if run.cfg.get("counts", false):
-		line += "  ·  " + L.f("Score %d", [int(info.get("score", run.score()))])
-		if info.get("best", false):
-			line += "  " + L.t("(new best!)")
+		var best: String = "  " + L.t("(new best!)") if info.get("best", false) else ""
+		_count_up(l, int(info.get("score", run.score())), func(n: int): return line + "  ·  " + L.f("Score %d", [n]) + best)
 	elif run.mode == "practice":
-		line += "  ·  " + L.t("not recorded")
-	var l := UIK.label(line, "", 21, UIK.col("gold", Color.GOLD))
+		l.text = line + "  ·  " + L.t("not recorded")
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.name = "SummaryLabel"
 	v.add_child(l)
@@ -774,12 +972,11 @@ static func _run_summary(run: Run) -> Control:
 		# what the run paid toward the Altar and the hero's mastery
 		var ms: Array = info.get("mastery", [1, 1, 0])
 		var hn: String = DB.HEROES[run.hero_id]["name"]
-		var parts := [L.f("+%d Souls", [int(info["souls"]) + int(ms[2])])]
-		parts.append(L.f("%s Mastery %d", [hn, int(ms[1])]) + (" ▲" if int(ms[1]) > int(ms[0]) else ""))
-		var rl := UIK.label("  ·  ".join(parts), "", 21, PlayMenu.SOUL_COL)
+		var mastery := L.f("%s Mastery %d", [hn, int(ms[1])]) + (" ▲" if int(ms[1]) > int(ms[0]) else "")
+		var rl := _count_up(UIK.label("", "HeadLabel", 24, PlayMenu.SOUL_COL), int(info["souls"]) + int(ms[2]),
+			func(n: int): return L.f("+%d Souls", [n]) + "  ·  " + mastery, 0.8)
 		rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		rl.name = "RewardLabel"
-		rl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		v.add_child(rl)
 		var extra := []
 		if int(ms[1]) > int(ms[0]) and int(ms[0]) < Meta.MASTERY_SKIN and int(ms[1]) >= Meta.MASTERY_SKIN:
@@ -839,8 +1036,10 @@ static func _short(v: float) -> String:
 
 
 # ---------------------------------------------------------------- pause
-static func pause_menu(on_resume: Callable, on_quit: Callable) -> Control:
+## Buttons on the left, switches and a controls reminder on the right. keeps: leaving now can be continued later.
+static func pause_menu(on_resume: Callable, on_quit: Callable, keeps := true) -> Control:
 	var root := _base()
+	root.name = "PauseMenu"
 	root.process_mode = Node.PROCESS_MODE_ALWAYS
 	var shade := ColorRect.new()
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -850,39 +1049,97 @@ static func pause_menu(on_resume: Callable, on_quit: Callable) -> Control:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(center)
 	var frame := UIK.panel("FramePanel")
-	frame.custom_minimum_size = Vector2(460, 0)
 	center.add_child(frame)
+	shrink_to_fit(frame, center)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	frame.add_child(v)
-	var t := _outlined(UIK.label("Paused", "TitleLabel", 52, UIK.col("gold", Color.GOLD)))
+	var t := _outlined(UIK.label("Paused", "TitleLabel", 48, UIK.col("gold", Color.GOLD)))
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var r := UIK.button("Resume", "PrimaryButton", Vector2(400, 96))
-	r.add_theme_font_size_override("font_size", 30)
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 28)
+	v.add_child(cols)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 14)
+	cols.add_child(left)
+	var r := UIK.button("Resume", "PrimaryButton", Vector2(380, 104))
+	r.name = "ResumeButton"
+	r.add_theme_font_size_override("font_size", 32)
 	r.pressed.connect(on_resume)
-	v.add_child(r)
+	left.add_child(r)
+	var more := UIK.button("Settings", "", Vector2(380, 80))
+	more.name = "SettingsButton"
+	more.add_theme_font_size_override("font_size", 26)
+	more.pressed.connect(func():
+		var hold := {}
+		hold["p"] = settings_panel(func(): (hold["p"] as Control).queue_free())
+		root.add_child(hold["p"]))
+	left.add_child(more)
+	var q := UIK.button("Quit to Title", "", Vector2(380, 80))
+	q.name = "QuitButton"
+	q.add_theme_font_size_override("font_size", 26)
+	q.pressed.connect(func():
+		root.add_child(confirm("Leave this run?", "It is saved: Continue on the title screen takes you back to your last camp." if keeps
+			else "This run is not saved: leaving ends it.", "Quit to Title", on_quit)))
+	left.add_child(q)
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 10)
+	right.custom_minimum_size = Vector2(460, 0)
+	cols.add_child(right)
 	var audio_row := HBoxContainer.new()
 	audio_row.add_theme_constant_override("separation", 12)
 	for pair in [["Sound", "sound"], ["Music", "music"]]:
 		var tg := _toggle(pair[0], pair[1])
 		tg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		audio_row.add_child(tg)
-	v.add_child(audio_row)
-	v.add_child(_toggle("Screen shake", "shake"))
-	v.add_child(_toggle("Open shop when near", "auto_shop"))
-	var help := UIK.label("Left thumb: move.  Tap a skill: quick cast.\nDrag from a skill: aim, release to cast;\ndrag back onto it to cancel.  Tap + to rank up.\nThe (i) button shows what every skill does.", "SmallLabel", 19, UIK.col("dim", Color(0.75, 0.7, 0.62)))
-	v.add_child(help)
-	var more := UIK.button("More settings", "", Vector2(400, 72))
-	more.name = "SettingsButton"
-	more.pressed.connect(func():
-		var hold := {}
-		hold["p"] = settings_panel(func(): (hold["p"] as Control).queue_free())
-		root.add_child(hold["p"]))
-	v.add_child(more)
-	var q := UIK.button("Quit to Title", "", Vector2(400, 88))
-	q.pressed.connect(on_quit)
-	v.add_child(q)
+	right.add_child(audio_row)
+	right.add_child(_toggle("Open shop when near", "auto_shop"))
+	var help := UIK.label("Left thumb: move.  Tap a skill: quick cast.\nDrag from a skill: aim, release to cast;\ndrag back onto it to cancel.  Tap + to rank up.\nThe (i) button shows what every skill does.", "SmallLabel", 18, UIK.col("dim", Color(0.75, 0.7, 0.62)))
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help.custom_minimum_size = Vector2(460, 0)
+	right.add_child(help)
+	return root
+
+
+## A small "are you sure?" card over whatever is open. Its first button does it, Cancel (or Back) closes the card.
+static func confirm(title: String, text: String, yes: String, on_yes: Callable) -> Control:
+	var root := _base()
+	root.name = "Confirm"
+	root.process_mode = Node.PROCESS_MODE_ALWAYS
+	var shade := ColorRect.new()
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	shade.color = Color(0, 0, 0, 0.6)
+	root.add_child(shade)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.add_child(center)
+	var frame := UIK.panel("FramePanel")
+	center.add_child(frame)
+	shrink_to_fit(frame, center)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 16)
+	frame.add_child(v)
+	var t := _outlined(UIK.label(title, "TitleLabel", 40, UIK.col("gold", Color.GOLD)))
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var l := UIK.label(text, "", 22, UIK.col("text", Color(0.95, 0.9, 0.82)))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(620, 0)
+	v.add_child(l)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 20)
+	v.add_child(row)
+	var y := UIK.button(yes, "", Vector2(290, 84))
+	y.name = "YesButton"
+	y.pressed.connect(on_yes)
+	row.add_child(y)
+	var no := UIK.button("Cancel", "PrimaryButton", Vector2(290, 84))
+	no.name = "CancelButton"
+	no.pressed.connect(root.queue_free)
+	row.add_child(no)
 	return root
 
 
@@ -920,9 +1177,13 @@ static func skill_info(h: Hero, on_close: Callable) -> Control:
 	list.add_theme_constant_override("separation", 12)
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
-	var keys := ["Q", "W", "E", "R"]
 	for slot in 4:
-		list.add_child(_skill_row(h, slot, keys[slot]))
+		list.add_child(_skill_row(h, slot, h.skill_ids[slot]))
+	# the other form's skills (Twinhide): shown too, so switching isn't the only way to read them
+	for slot in 4:
+		for sk in hero_skills(h.hero_id):
+			if sk[1] == slot and sk[0] != h.skill_ids[slot]:
+				list.add_child(_skill_row(h, slot, sk[0], true))
 	UIK.pass_touch(list)   # swipe anywhere on the rows to scroll, not just the bar
 	# fit the card to the screen (phones are ~720 px tall at base size)
 	root.resized.connect(func():
@@ -931,8 +1192,7 @@ static func skill_info(h: Hero, on_close: Callable) -> Control:
 	return root
 
 
-static func _skill_row(h: Hero, slot: int, key: String) -> Control:
-	var sid: String = h.skill_ids[slot]
+static func _skill_row(h: Hero, slot: int, sid: String, other_form := false) -> Control:
 	var sd: Dictionary = DB.SKILLS[sid]
 	var r: int = h.ranks[slot]
 	var ri := clampi(r - 1, 0, 3)
@@ -956,8 +1216,10 @@ static func _skill_row(h: Hero, slot: int, key: String) -> Control:
 	v.add_theme_constant_override("separation", 4)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hb.add_child(v)
-	var name_line := "%s  ·  %s" % [L.t(sd["name"]), key + (" " + L.t("(ultimate)") if slot == 3 else "")]
-	v.add_child(UIK.label(name_line, "", 26, UIK.col("gold", Color.GOLD)))
+	var name_line := UIK.skill_title(sid, slot) + ("  " + L.t("(ultimate)") if slot == 3 else "")
+	if other_form:
+		name_line += "  ·  " + L.t("other form")
+	v.add_child(UIK.label(name_line, "HeadLabel", 26, UIK.col("gold", Color.GOLD)))
 	var bits := [L.f("Rank %d/%d", [r, h.max_rank(slot)]) if r > 0 else L.t("Not learned yet")]
 	var mana: Array = sd.get("mana", [])
 	if not mana.is_empty():
@@ -965,7 +1227,7 @@ static func _skill_row(h: Hero, slot: int, key: String) -> Control:
 	var cds: Array = sd.get("cd", [])
 	if not cds.is_empty():
 		bits.append(L.f("%ss cooldown", [String.num(float(cds[mini(ri, cds.size() - 1)]), 1).trim_suffix(".0")]))
-	if h.can_rank_up(slot):
+	if h.can_rank_up(slot) and not other_form:
 		bits.append(L.t("rank up ready: tap + on its button"))
 	v.add_child(UIK.label("  ·  ".join(bits), "SmallLabel", 18, UIK.col("dim", Color(0.75, 0.7, 0.62))))
 	var d := UIK.label(L.t(sd.get("desc", "")), "", 20, UIK.col("text", Color(0.95, 0.92, 0.85)))
@@ -1030,11 +1292,11 @@ static func delve_choice(data: Dictionary, on_pick: Callable) -> Control:
 		var ic := UIK.icon_rect(String(o.get("icon", "")), 96)
 		ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		cv.add_child(ic)
-		var nm := _outlined(UIK.label(String(o.get("name", "")), "", 28, col.lightened(0.15)), 6)
+		var nm := _outlined(UIK.label(L.t(String(o.get("name", ""))), "HeadLabel", 28, col.lightened(0.15)), 6)
 		nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cv.add_child(nm)
-		UIK.fit_font(nm, card_w - 40.0)
+		UIK.fit_words(nm, card_w - 40.0, 2)
 		var ds := UIK.label(String(o.get("desc", "")), "", 21, Color(0.9, 0.86, 0.78))
 		ds.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ds.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

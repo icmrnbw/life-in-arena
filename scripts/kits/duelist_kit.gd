@@ -214,9 +214,9 @@ func on_teleport(_p: Vector3) -> void:
 
 
 func hud_meter() -> Dictionary:
-	var label := "Poise %d / %d" % [poise, POISE_MAX]
+	var label := L.f("Poise %d / %d", [poise, POISE_MAX])
 	if parry_t > 0.0:
-		label = "PARRY!"
+		label = L.t("PARRY!")
 	return {"type": "bar", "label": label, "value": float(poise), "max": float(POISE_MAX), "color": GOLDEN}
 
 

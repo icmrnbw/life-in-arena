@@ -163,7 +163,7 @@ static func all_ids() -> Array:
 		"hawkeye_lens", "splinter_quiver", "skirmisher_cloak",
 		"sundering_pick", "null_shard", "spellward_mantle", "armorbreaker", "voidglass_focus",
 		"portrait_ashwarden", "portrait_riftdancer", "portrait_hivemother",
-		"gold", "life", "attack", "armor", "speed", "pause", "info", "shop"] + WAVE2_IDS + TRAIN_IDS + ROSTER3_IDS
+		"gold", "life", "attack", "armor", "speed", "pause", "info", "shop", "bow", "spark", "star", "lock"] + WAVE2_IDS + TRAIN_IDS + ROSTER3_IDS
 
 const WAVE2_IDS := ["crimson_cleave", "blood_rush", "hemorrhage", "undying_pact",
 	"snare_trap", "blast_charge", "tripwire", "killing_field",
@@ -505,6 +505,22 @@ static func _svg_for(id: String) -> String:
 		"pause":
 			return _plain('<rect x="28" y="20" width="26" height="88" rx="7" fill="#f4ead8"' + _o(6) + '/>'
 				+ '<rect x="74" y="20" width="26" height="88" rx="7" fill="#f4ead8"' + _o(6) + '/>')
+		"bow":
+			return _plain('<path d="M34 14 C98 24 110 84 104 98 C90 62 66 38 34 14 Z" fill="url(#wood)"' + _o(6) + '/>'
+				+ '<path d="M34 14 L104 98" stroke="' + D + '" stroke-width="7"/><path d="M34 14 L104 98" stroke="#f4ead8" stroke-width="3"/>'
+				+ '<path d="M22 106 L88 40" stroke="' + D + '" stroke-width="14" stroke-linecap="round"/>'
+				+ '<path d="M22 106 L88 40" stroke="url(#gold)" stroke-width="7" stroke-linecap="round"/>'
+				+ '<path d="M108 20 L100 52 L76 28 Z" fill="url(#metal)"' + _o(5) + '/>')
+		"spark":
+			return _plain('<path d="M64 8 C68 44 84 60 120 64 C84 68 68 84 64 120 C60 84 44 68 8 64 C44 60 60 44 64 8 Z" fill="url(#mana)"' + _o(6) + '/>'
+				+ '<path d="M64 38 C66 56 72 62 90 64 C72 66 66 72 64 90 C62 72 56 66 38 64 C56 62 62 56 64 38 Z" fill="#ffffff" opacity="0.8"/>')
+		"star":
+			return _plain('<path d="M64 10 L80 46 L118 50 L89 76 L98 114 L64 94 L30 114 L39 76 L10 50 L48 46 Z" fill="url(#gold)"' + _o(7) + '/>')
+		"lock":
+			return _plain('<path d="M38 60 V44 C38 8 90 8 90 44 V60" fill="none" stroke="' + D + '" stroke-width="22"/>'
+				+ '<path d="M38 60 V44 C38 8 90 8 90 44 V60" fill="none" stroke="#a8aebc" stroke-width="11"/>'
+				+ '<rect x="22" y="54" width="84" height="62" rx="10" fill="url(#gold)"' + _o(6) + '/>'
+				+ '<circle cx="64" cy="80" r="9" fill="' + D + '"/><path d="M64 82 V102" stroke="' + D + '" stroke-width="8" stroke-linecap="round"/>')
 		"info":
 			return _plain('<circle cx="64" cy="64" r="50" fill="none" stroke="' + D + '" stroke-width="19"/>'
 				+ '<circle cx="64" cy="64" r="50" fill="none" stroke="#f4ead8" stroke-width="11"/>'

@@ -7,11 +7,23 @@ var passed := 0
 var failed := 0
 var fails: Array = []
 var _section := ""
+var _log := preload("res://tests/err_sink.gd").new()
+var _err_mark := 0
 
 
 func section(s: String) -> void:
+	_end_section()
 	_section = s
+	_err_mark = _log.count()
 	print("\n== ", s)
+
+
+## A section where the engine or a script logged an error fails.
+func _end_section() -> void:
+	if _section == "":
+		return
+	var n: int = _log.count()
+	check(n == _err_mark, "no errors logged", "; ".join(_log.errs.slice(_err_mark, mini(n, _err_mark + 3))))
 
 
 func check(cond: bool, what: String, detail := "") -> void:
@@ -43,6 +55,7 @@ func free_run(r: Run) -> void:
 
 
 func _ready() -> void:
+	OS.add_logger(_log)
 	_main.call_deferred()
 
 
@@ -76,6 +89,8 @@ func _main() -> void:
 	await test_maps()
 	await test_delve()
 	await test_meta()
+	_end_section()
+	OS.remove_logger(_log)
 	print("\n==== RESULT: %d passed, %d failed" % [passed, failed])
 	for f in fails:
 		print("FAILED: ", f)

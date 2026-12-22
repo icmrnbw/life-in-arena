@@ -116,8 +116,8 @@ func _place_panel() -> void:
 	var x := 16.0
 	var y := 120.0
 	if tl and is_instance_valid(tl):
-		x = tl.position.x
-		y = tl.position.y + tl.size.y + 14.0
+		x = tl.global_position.x
+		y = tl.global_position.y + tl.size.y + 14.0
 	panel.position = Vector2(x, y)
 	panel.size = Vector2(CARD_W, 0)
 	var a := 1.0
@@ -223,7 +223,7 @@ func tick(dt: float) -> void:
 				if run.hud.shop == null:
 					_complete()
 				else:
-					text_label.text = L.t("Nice! Close the shop when you're done (the X, or Back).")
+					text_label.text = L.t("Nice! Tap Close when you're done shopping.")
 		"fight", "hold", "captain":
 			if not spawned.is_empty() and _alive_spawned() == 0:
 				_complete()

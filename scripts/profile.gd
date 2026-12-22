@@ -21,6 +21,7 @@ static func defaults() -> Dictionary:
 		"endless_best": 0,  # best wave cleared in Endless
 		"delve_best": 0,    # deepest Delve depth cleared
 		"daily": {"date": "", "best_wave": 0, "best_score": 0, "runs": 0},
+		"hints": {},        # tip id -> runs it was shown in (Run.hint_once)
 		# 0.9 (scripts/meta.gd): Souls and what they bought, Heat opened / beaten per mode, today's bounties
 		"souls": 0, "souls_total": 0, "altar": {}, "heat": {}, "heat_best": {}, "last_heat": {}, "bounties": {}}
 

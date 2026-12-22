@@ -14,6 +14,13 @@ echo "== regressions (headless)"
 timeout 600 godot --headless --path . res://tests/test_regressions.tscn 2>&1 | filter $L/regressions.log || rc=1
 echo "== release checks (headless)"
 timeout 600 godot --headless --path . res://tests/test_release.tscn 2>&1 | filter $L/release.log || rc=1
+echo "== every screen in every language (headless)"
+for g in en,es,pt_BR,fr de,it,ru,tr id,vi,th,ar ja,ko,zh_CN,zh_TW; do   # side by side, each with its own user://
+  XDG_DATA_HOME=$L/data_$g timeout 900 godot --headless --path . res://tests/test_layout.tscn -- --langs=$g > $L/layout_$g.log 2>&1 &
+done
+wait
+cat $L/layout_*.log | filter $L/layout.log || rc=1
+[ "$(grep -c "RESULT: .* 0 failed" $L/layout.log)" == 4 ] || rc=1
 echo "== allies and duels (headless)"
 timeout 900 godot --headless --path . res://tests/test_party.tscn 2>&1 | filter $L/party.log || rc=1
 echo "== flows + touch (xvfb, 2400x1080)"

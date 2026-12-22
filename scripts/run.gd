@@ -230,9 +230,9 @@ func _ready() -> void:
 		add_child(tutorial)
 		tutorial.setup(self)
 	elif cfg.has("resume"):
-		banner_requested.emit("Welcome back", "Wave %d begins soon. Your run was saved in camp." % wave)
+		banner_requested.emit("Welcome back", ("Depth %d awaits" % Delve.depth_of(wave)) if delve else ("Wave %d begins soon" % wave))
 	else:
-		banner_requested.emit("Prepare", ("Depth %d awaits. Visit the shop and fountain." % Delve.depth_of(wave)) if delve else ("Wave %d begins soon. Visit the shop and fountain." % wave))
+		banner_requested.emit("Prepare", ("Depth %d awaits" % Delve.depth_of(wave)) if delve else ("Wave %d begins soon" % wave))
 	_sync_state()
 
 
@@ -430,11 +430,19 @@ func toast(text: String, color := Color(1, 1, 1)) -> void:
 	toast_requested.emit(text, color)
 
 
-## Shows a gold hint toast once per run.
+const HINT_RUNS := 3   # a tip is worth repeating for a few runs, then it is noise
+
+
+## Shows a gold hint toast once per run, in the first few runs that meet it.
 func hint_once(id: String, text: String) -> void:
 	if hints_shown.has(id) or _quiet > 0:
 		return
 	hints_shown[id] = true
+	var seen: Dictionary = Profile.d()["hints"]
+	var n := int(seen.get(id, 0))
+	if n >= HINT_RUNS:
+		return
+	seen[id] = n + 1
 	toast(text, Art.palette.get("gold", Color.GOLD))
 
 
@@ -2475,7 +2483,7 @@ func start_wave() -> void:
 		Audio.play("boss")
 	else:
 		var sub := L.t(info.get("name", "Survive!"))
-		if wave_rule != "":
+		if wave_rule != "" and DB.WAVE_RULES[wave_rule]["name"] != info.get("name", ""):   # some waves are named after their twist
 			sub += "  ·  " + L.t(DB.WAVE_RULES[wave_rule]["name"])
 		banner_requested.emit("Wave %d" % wave, sub)
 		if wave_rule != "":
@@ -2723,11 +2731,11 @@ func _training_hint() -> void:
 	for id in DB.UPGRADE_ORDER:
 		var uw := int(DB.UPGRADES[id]["wave"])
 		if uw <= wave and uw > wave - wave_step:
-			opened.append(DB.UPGRADES[id]["name"])
+			opened.append(L.t(DB.UPGRADES[id]["name"]))
 	if opened.is_empty():
 		return
 	var first := int(DB.UPGRADES[DB.UPGRADE_ORDER[0]]["wave"])
-	var text := ("Training is open in the shop: %s" if first <= wave and first > wave - wave_step else "New Training upgrades: %s") % ", ".join(opened)
+	var text := L.f("Training is open in the shop: %s" if first <= wave and first > wave - wave_step else "New Training upgrades: %s", [", ".join(opened)])
 	schedule(3.0, hint_once.bind("train_%d" % wave, text))
 
 

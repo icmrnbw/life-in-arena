@@ -27,12 +27,13 @@ DATA_FILES = ["scripts/data.gd", "scripts/modes.gd", "scripts/maps.gd", "scripts
               "scripts/delve.gd", "scripts/delve_lore.gd", "scripts/duel.gd", "scripts/weather.gd", "scripts/meta.gd"]
 # calls whose string arguments (all of them, also inside "a" if c else "b") are UI text
 CALLS = ["L.t(", "L.f(", "UIK.label(", "UIK.button(", "UIK.icon_button(", "_toggle(", "banner_requested.emit(",
-         "toast(", "toast.bind(", "hint_once("]
+         "toast(", "toast.bind(", "show_toast(", "hint_once(", "hint_once.bind(", "_note(", "_head(", " confirm(", "(confirm(",
+         "_end_buttons(", "tick_minion("]
 # constant tables whose values (or listed strings) are UI text
 CONST_TABLES = ["CAPTAIN_NAMES", "BOSS_TITLES", "BOSS_HINTS", "NAMES", "FIRE_TAGS"]
 # ids and other strings that are never shown
-STOP = {"", "phys", "pure", "EMBERPIT", "TabBar", "Wave 1 / 20", "Opens", "x%d", "classic", "SmallLabel", "TitleLabel", "PrimaryButton", "SkillButton",
-        "FramePanel", "DarkPanel", "XpBar", "FlowBar", "BossBar", "ShopItemButton", "BannerLabel", "gold", "life",
+STOP = {"", "phys", "pure", "EMBERPIT", "Emberpit %s", "CreditsPanel", "TabBar", "Wave 1 / 20", "Opens", "x%d", "classic", "SmallLabel", "TitleLabel", "HeadLabel", "PrimaryButton", "SkillButton",
+        "FramePanel", "DarkPanel", "XpBar", "FlowBar", "BossBar", "ShopItemButton", "BannerLabel", "gold", "life", "Button", "TabContainer", "SfxL", "SfxR", "Confirm", " (ally)",
         "shop", "danger", "dim", "heal", "mana", "xp", "ember", "text", "frame", "str", "agi", "int"}
 
 
@@ -118,8 +119,8 @@ def extract():
                     continue   # show_toast( etc.
                 args = call_args(src, m.end())
                 strs = re.findall(STR, args)
-                if call == "hint_once(":
-                    strs = strs[1:]
+                if call in ("hint_once(", "hint_once.bind("):
+                    strs = strs[1:]   # the first is the hint's id
                 elif call in ("UIK.label(", "UIK.button("):
                     strs = [s for s in strs if s not in STOP]
                 for s in strs:
@@ -168,7 +169,7 @@ def extract():
 # strings built at runtime that the patterns above can't see
 EXTRA = ["STR", "AGI", "INT", "Melee", "Ranged", "Extreme tier", "Unknown item", "Shop is only open in camp", "Not enough gold",
          "Only one per run", "Only one boots item", "Inventory full (sell something)", "Unknown upgrade", "Opens at wave %d",
-         "magic", "mixed"]
+         "magic", "mixed", "beast", "%s (ally)"]
 
 
 def placeholders(s):

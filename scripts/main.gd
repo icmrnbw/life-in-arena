@@ -11,6 +11,7 @@ var choice_ui: Control   # Delve relic / stairs card: stays up (paused) until a 
 var menu_hero := ""
 var menu_unit: Node3D
 var overlay: Control       # the first-run Training offer, over the title screen
+var back_to := Callable()  # what the phone's Back button does on the current menu screen (invalid: leave the game)
 var _sway := 0.0
 
 ## Title scene: a hero resting by a bonfire on a ledge south of the camp; the camp and the Pit glow beyond.
@@ -47,6 +48,11 @@ func _ready() -> void:
 		"languages":
 			show_title()
 			show_languages()
+		"settings", "credits":
+			show_title()
+			show_settings()
+			if sc == "credits":
+				(overlay.find_child("CreditsButton", true, false) as Button).pressed.emit()
 		"offer":
 			show_title()
 			_offer_training()
@@ -220,8 +226,9 @@ func show_title() -> void:
 	_clear_screen()
 	_close_overlay()
 	Game.state["phase"] = "menu"
+	back_to = Callable()
 	var snap := Profile.load_run()
-	screen = Menus.title_screen(_on_play, show_gallery, continue_run if not snap.is_empty() else Callable(), show_records, snap, show_languages, show_altar, show_settings)
+	screen = Menus.title_screen(_on_play, show_gallery, continue_run if not snap.is_empty() else Callable(), show_records, snap, show_languages, show_altar.bind(show_title), show_settings)
 	ui.add_child(screen)
 	# a brand-new player is offered Training right away; Skip leaves them on the title screen
 	if snap.is_empty() and Game.args.is_empty() and _training_pending() and int(Profile.d()["totals"]["runs"]) == 0:
@@ -285,18 +292,21 @@ func show_play(first_mode := "") -> void:
 	_clear_screen()
 	_close_overlay()
 	Game.state["phase"] = "play"
-	screen = PlayMenu.create(show_hero_select, func(id, w, c): start_run(id, w, Meta.dress(c)), show_title, first_mode, show_altar.bind(first_mode))
+	back_to = show_title
+	screen = PlayMenu.create(show_hero_select, func(id, w, c): start_run(id, w, Meta.dress(c)), show_title, first_mode,
+		func(mode: String): show_altar(show_play.bind(mode)))
 	ui.add_child(screen)
 
 
-## The Altar of Souls (permanent upgrades). Back returns to the mode list.
-func show_altar(back_mode := "") -> void:
+## The Altar of Souls (permanent upgrades). Back returns to where it was opened from.
+func show_altar(from := Callable()) -> void:
 	_end_run_node()
 	_ensure_backdrop()
 	_clear_screen()
 	_close_overlay()
 	Game.state["phase"] = "altar"
-	screen = AltarUI.create(show_play.bind(back_mode))
+	back_to = from if from.is_valid() else show_title
+	screen = AltarUI.create(back_to)
 	ui.add_child(screen)
 
 
@@ -305,6 +315,7 @@ func show_records() -> void:
 	_ensure_backdrop()
 	_clear_screen()
 	Game.state["phase"] = "records"
+	back_to = show_title
 	screen = PlayMenu.records(show_title)
 	ui.add_child(screen)
 
@@ -329,7 +340,8 @@ func show_hero_select(run_cfg := {}) -> void:
 	_clear_screen()
 	var c: Dictionary = run_cfg if not run_cfg.is_empty() else Modes.config("classic", Profile.d().get("last_tier", "normal"))
 	Game.state["phase"] = "hero_select"
-	screen = Menus.hero_select(func(id): start_run(id, int(c.get("start_wave", 1)), Meta.dress(c.duplicate())), func(): show_play(c.get("mode", "classic")), c)
+	back_to = show_play.bind(String(c.get("mode", "classic")))
+	screen = Menus.hero_select(func(id): start_run(id, int(c.get("start_wave", 1)), Meta.dress(c.duplicate())), back_to, c)
 	ui.add_child(screen)
 
 
@@ -339,6 +351,7 @@ func show_gallery(first_hero := "") -> void:
 	_ensure_backdrop()
 	_clear_screen()
 	Game.state["phase"] = "gallery"
+	back_to = _close_gallery
 	screen = HeroGallery.create(_close_gallery, first_hero)
 	ui.add_child(screen)
 
@@ -403,15 +416,16 @@ func _on_run_ended(res: String) -> void:
 	Game.on_run_ended(res)
 	_close_pause()
 	get_tree().paused = false
-	var r := run
+	# by id: the run may be gone by then, and a lambda can't hold a freed node
+	var id := run.get_instance_id()
 	# real-time timer: works even if the tree is paused or time is scaled
-	get_tree().create_timer(1.2, true, false, true).timeout.connect(func(): _show_end(r))
+	get_tree().create_timer(1.2, true, false, true).timeout.connect(func(): _show_end(id))
 
 
-func _show_end(for_run: Run = null) -> void:
+func _show_end(for_run := 0) -> void:
 	if run == null or not is_instance_valid(run):
 		return
-	if for_run != null and for_run != run:
+	if for_run != 0 and for_run != run.get_instance_id():
 		return
 	_clear_screen()
 	if run.hud:
@@ -441,9 +455,11 @@ func _show_end(for_run: Run = null) -> void:
 
 ## Gold ember bursts around the champion while the victory screen is up.
 func _victory_bursts(r: Run) -> void:
+	var tw := screen.create_tween().set_ignore_time_scale(true)   # ends with the screen
 	for i in 7:
-		get_tree().create_timer(0.15 + i * 0.45, true, false, true).timeout.connect(func():
-			if r == null or not is_instance_valid(r) or r != run or r.hero == null:
+		tw.tween_interval(0.15 if i == 0 else 0.45)
+		tw.tween_callback(func():
+			if not is_instance_valid(r) or r != run or r.hero == null:
 				return
 			var a := randf() * TAU
 			var p := r.hero.pos + Vector3(cos(a), 0, sin(a)) * randf_range(0.5, 3.5)
@@ -460,7 +476,7 @@ func pause_game() -> void:
 		return
 	_release_controls()
 	get_tree().paused = true
-	pause_ui = Menus.pause_menu(resume_game, func(): show_title())
+	pause_ui = Menus.pause_menu(resume_game, func(): show_title(), run.mode not in ["practice", "training"] and Profile.has_run())
 	ui.add_child(pause_ui)
 
 
@@ -510,9 +526,20 @@ func _notification(what: int) -> void:
 			Game.write_report()
 
 
+## A card lying over a menu (credits, settings, "leave this run?") closes before the menu does.
+func _close_card(menu: Control) -> bool:
+	for n in ["CreditsPanel", "Confirm", "SettingsPanel"]:
+		var card := menu.find_child(n, true, false)
+		if card != null and not card.is_queued_for_deletion():
+			card.queue_free()
+			return true
+	return false
+
+
 func _on_back() -> void:
 	if pause_ui != null:
-		resume_game()
+		if not _close_card(pause_ui):
+			resume_game()
 	elif run != null and is_instance_valid(run):
 		if run.result != "":
 			show_title()
@@ -521,18 +548,19 @@ func _on_back() -> void:
 		else:
 			pause_game()
 	elif overlay != null:
-		_close_overlay()
-	elif Game.state.get("phase", "") == "hero_select":
-		show_play()
-	elif Game.state.get("phase", "") in ["play", "records", "gallery", "altar"]:
-		show_title()
+		if not _close_card(overlay):
+			_close_overlay()
+	elif back_to.is_valid():
+		back_to.call()
 	else:
 		Game.quit_game()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE or event.keycode == KEY_P:
+		if event.keycode == KEY_ESCAPE and (run != null or overlay != null or back_to.is_valid()):
+			_on_back()
+		elif event.keycode == KEY_P:
 			if pause_ui != null:
 				resume_game()
 			else:

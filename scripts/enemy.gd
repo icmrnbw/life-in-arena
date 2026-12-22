@@ -155,11 +155,11 @@ func show_immune() -> void:
 
 ## Floating "Resisted" / "Weak!" when a hero-side hit lands on this foe's good or bad damage type (rate-limited).
 func show_matchup(weak: bool) -> void:
-	if run.run_time - _matchup_t < 1.4 or run.run_time - run.immune_shown_t < 0.35:
+	if run.run_time - _matchup_t < 3.0 or run.run_time - run.immune_shown_t < 0.7:
 		return
 	_matchup_t = run.run_time
 	run.immune_shown_t = run.run_time
-	run.fx("damage_number", {"pos": pos + Vector3(0, 2.2, 0), "text": "Weak!" if weak else "Resisted",
+	run.fx("damage_number", {"pos": pos + Vector3(0, 2.2, 0), "text": L.t("Weak!") if weak else L.t("Resisted"),
 		"color": Color(1.0, 0.62, 0.25) if weak else Color(0.62, 0.7, 0.82)})
 	if not weak:
 		var m: Dictionary = DB.MATCHUPS.get(kind, {})

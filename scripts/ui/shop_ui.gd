@@ -20,12 +20,19 @@ var d_desc: Label
 var d_recipe: Label
 var d_scroll: ScrollContainer
 var d_price: Label
+var d_coin: TextureRect
 var buy_btn: Button
 var buy_alt_btn: Button
 var sell_btn: Button
 var auto_chk: CheckButton
+var note: Label           # what just happened ("Bought: Iron Knuckles", "Not enough gold")
+var _note_tween: Tween
 var _last_gold := -1
-const ONLY_COL := {"melee": Color(1.0, 0.62, 0.45), "ranged": Color(0.55, 0.85, 1.0)}
+const ONLY_ICON := {"melee": "attack", "ranged": "bow"}   # items that work fully only on melee / ranged attacks
+const GAP := 8.0
+var card_w := 200.0
+var tab_w := 200.0
+var rec_w := 200.0
 var _last_items := ""
 
 
@@ -47,6 +54,12 @@ func setup(r: Run, h: Node) -> void:
 	# fill the screen (minus a margin) so the grid and the item text get every pixel a phone has
 	var vis := get_viewport().get_visible_rect().size
 	frame.custom_minimum_size = Vector2(clampf(vis.x - 48.0, 1150.0, 1500.0), maxf(640.0, vis.y - 36.0))
+	var inner := frame.custom_minimum_size.x - 44.0
+	rec_w = floorf((inner - 5.0 * GAP) / 6.0)
+	# four cards a row, three on the narrowest phones; the rest of the width goes to the item text
+	var cols := 4 if vis.x >= 1420.0 else 3
+	card_w = minf(floorf((inner - 398.0 - (cols - 1) * GAP) / cols), 222.0 if cols == 4 else 260.0)
+	tab_w = floorf((card_w * cols + (cols - 1) * GAP - 3.0 * GAP) / 4.0)
 	center.add_child(frame)
 	var outer := VBoxContainer.new()
 	outer.add_theme_constant_override("separation", 8)
@@ -59,9 +72,12 @@ func setup(r: Run, h: Node) -> void:
 	head.add_child(UIK.icon_rect("shop", 44))
 	var title := UIK.label("Ember Market", "TitleLabel", 32)
 	head.add_child(title)
-	var sp := Control.new()
-	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(sp)
+	note = UIK.label("", "", 22)
+	note.name = "ShopNote"
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	head.add_child(note)
 	auto_chk = CheckButton.new()
 	auto_chk.text = L.t("Open when near")
 	auto_chk.focus_mode = Control.FOCUS_NONE
@@ -96,7 +112,9 @@ func setup(r: Run, h: Node) -> void:
 	tabs.add_theme_constant_override("separation", 8)
 	left.add_child(tabs)
 	for t in [["basic", "Basic"], ["advanced", "Advanced"], ["consumable", "Consumables"], ["upgrades", "Training"]]:
-		var tb := UIK.button(t[1], "", Vector2(176, 56))
+		var tb := UIK.button(t[1], "", Vector2(tab_w, 58))
+		tb.clip_text = true
+		tb.add_theme_font_size_override("font_size", _tab_px(L.t(t[1]), tab_w - 38.0))
 		tb.toggle_mode = true
 		var key: String = t[0]
 		tb.pressed.connect(func(): _set_tab(key))
@@ -108,9 +126,9 @@ func setup(r: Run, h: Node) -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left.add_child(scroll)
 	grid = GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	grid.columns = cols
+	grid.add_theme_constant_override("h_separation", int(GAP))
+	grid.add_theme_constant_override("v_separation", int(GAP))
 	scroll.add_child(grid)
 	grid_scroll = scroll
 
@@ -126,10 +144,17 @@ func setup(r: Run, h: Node) -> void:
 	dv.add_child(dh)
 	d_icon = UIK.icon_rect("gold", 60)
 	dh.add_child(d_icon)
-	d_name = UIK.label("Select an item", "", 24, Color(1, 0.93, 0.8))
+	d_name = UIK.label("Select an item", "HeadLabel", 26, Color(1, 0.93, 0.8))
 	d_name.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	d_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	d_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	d_name.resized.connect(func(): UIK.fit_words(d_name, d_name.size.x, 2, false))
 	dh.add_child(d_name)
+	d_coin = UIK.icon_rect("gold", 34)
+	dh.add_child(d_coin)
+	d_price = UIK.label("", "", 28, UIK.col("gold", Color.GOLD))
+	d_price.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dh.add_child(d_price)
 	# long descriptions scroll inside the panel instead of stretching the shop past the screen
 	d_scroll = ScrollContainer.new()
 	d_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -148,23 +173,20 @@ func setup(r: Run, h: Node) -> void:
 	d_recipe.custom_minimum_size = Vector2(340, 0)
 	dt.add_child(d_recipe)
 	UIK.pass_touch(d_scroll)
-	# price shares the button row: every line of height goes to the item text on a phone
 	var brow := HBoxContainer.new()
 	brow.add_theme_constant_override("separation", 8)
 	dv.add_child(brow)
-	d_price = UIK.label("", "", 24, UIK.col("gold", Color.GOLD))
-	d_price.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	brow.add_child(d_price)
-	buy_btn = UIK.button("Buy", "PrimaryButton", Vector2(150, 66))
+	buy_btn = UIK.button("Buy", "PrimaryButton", Vector2(120, 70))
 	buy_btn.pressed.connect(func(): _buy(""))
-	brow.add_child(buy_btn)
-	buy_alt_btn = UIK.button("Buy (+Agi)", "PrimaryButton", Vector2(150, 66))
+	buy_alt_btn = UIK.button("Buy (+Agi)", "PrimaryButton", Vector2(120, 70))
 	buy_alt_btn.pressed.connect(func(): _buy("agi"))
-	buy_alt_btn.add_theme_font_size_override("font_size", 22)
-	brow.add_child(buy_alt_btn)
-	sell_btn = UIK.button("Sell", "", Vector2(170, 66))
+	sell_btn = UIK.button("Sell", "", Vector2(120, 70))
 	sell_btn.pressed.connect(_sell)
-	brow.add_child(sell_btn)
+	for b in [buy_btn, buy_alt_btn, sell_btn]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.clip_text = true
+		b.resized.connect(_fit_button.bind(b))
+		brow.add_child(b)
 
 	# inventory
 	outer.add_child(UIK.label("Inventory (tap to sell)", "SmallLabel", 19, UIK.col("dim", Color(0.7, 0.65, 0.6))))
@@ -194,7 +216,7 @@ func _set_tab(t: String) -> void:
 		var d: Dictionary = DB.ITEMS[id]
 		if d["kind"] != t:
 			continue
-		grid.add_child(_item_button(id, Vector2(174, 96), true))
+		grid.add_child(_item_button(id, Vector2(card_w, 96)))
 	_pass_grid_touch()
 	_refresh()
 
@@ -206,23 +228,30 @@ func _pass_grid_touch() -> void:
 		b.mouse_filter = Control.MOUSE_FILTER_PASS
 
 
-## Item tile: fixed-size icon on the left (never shrinks), name + price on the right.
-func _item_button(id: String, sz: Vector2, show_name: bool, icon_px := 64.0) -> Button:
-	var d: Dictionary = DB.ITEMS[id]
+## The largest size, up to `px`, at which a text still fits a button.
+static func _tab_px(text: String, w: float, px := 22) -> int:
+	var font: Font = UIK.theme().get_font("font", "Button")
+	while px > 15 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > w:
+		px -= 1
+	return px
+
+
+## A shop tile: icon on the left (never shrinks), up to two lines of name and a row for the price on the right.
+func _tile(icon_id: String, title: String, sz: Vector2, icon_px: float) -> Button:
 	var b := Button.new()
 	b.theme_type_variation = "ShopItemButton"
 	b.custom_minimum_size = sz
 	b.focus_mode = Control.FOCUS_NONE
 	b.clip_contents = true
-	b.tooltip_text = L.t(d["name"])
+	b.tooltip_text = title
 	var hb := HBoxContainer.new()
 	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hb.offset_left = 8
-	hb.offset_right = -6
+	hb.offset_left = 9
+	hb.offset_right = -7
 	hb.add_theme_constant_override("separation", 8)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(hb)
-	var ic := UIK.icon_rect(id, icon_px)
+	var ic := UIK.icon_rect(icon_id, icon_px)
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(ic)
 	var tv := VBoxContainer.new()
@@ -231,88 +260,51 @@ func _item_button(id: String, sz: Vector2, show_name: bool, icon_px := 64.0) -> 
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(tv)
-	var longest_word := 0
-	var shown_name := L.t(d["name"])
-	for w in shown_name.split(" "):
-		longest_word = maxi(longest_word, w.length())
-	var name_px := 18 if show_name else 17
-	if show_name and longest_word >= 10:
-		name_px = 15
-	elif show_name and longest_word >= 8:
-		name_px = 16
-	var nm := UIK.label(shown_name, "", name_px, Color(1, 0.95, 0.88))
-	if show_name:
-		nm.autowrap_mode = TextServer.AUTOWRAP_WORD
-		nm.max_lines_visible = 2
-	else:
-		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		nm.clip_text = true
-	nm.custom_minimum_size = Vector2(maxf(40.0, sz.x - icon_px - 30.0), 0)
+	var nm := UIK.label(title, "", 18, Color(1, 0.95, 0.88))
+	nm.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+	nm.add_theme_constant_override("line_spacing", 0)
 	tv.add_child(nm)
-	var pr := UIK.label(str(run.buy_price(id)), "", 18, UIK.col("gold", Color.GOLD))
-	var only: String = d.get("only", "")
-	if only != "" and show_name:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(pr)
-		var tag := UIK.label(L.t(only.capitalize()), "", 15, ONLY_COL[only])
-		if not run.hero.item_fits(id):
-			tag.modulate = Color(1, 1, 1, 0.55)
-		row.add_child(tag)
-		tv.add_child(row)
-	else:
-		tv.add_child(pr)
-	b.set_meta("item", id)
-	b.set_meta("show_name", show_name)
-	b.set_meta("name_label", nm)
-	b.set_meta("price_label", pr)
-	b.pressed.connect(func(): _select(id))
-	return b
-
-
-## Training tile: icon, name, rank and next price (or why it can't be bought yet).
-func _upgrade_button(id: String) -> Button:
-	var d: Dictionary = DB.UPGRADES[id]
-	var b := Button.new()
-	b.theme_type_variation = "ShopItemButton"
-	b.custom_minimum_size = Vector2(174, 96)
-	b.focus_mode = Control.FOCUS_NONE
-	b.clip_contents = true
-	b.tooltip_text = L.t(d["name"])
-	var hb := HBoxContainer.new()
-	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	hb.offset_left = 8
-	hb.offset_right = -6
-	hb.add_theme_constant_override("separation", 8)
-	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(hb)
-	var ic := UIK.icon_rect(id, 64)
-	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	hb.add_child(ic)
-	var tv := VBoxContainer.new()
-	tv.alignment = BoxContainer.ALIGNMENT_CENTER
-	tv.add_theme_constant_override("separation", 0)
-	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hb.add_child(tv)
-	var nm := UIK.label(L.t(d["name"]), "", 18, Color(1, 0.95, 0.88))
-	nm.autowrap_mode = TextServer.AUTOWRAP_WORD
-	nm.max_lines_visible = 2
-	nm.custom_minimum_size = Vector2(80, 0)
-	tv.add_child(nm)
+	UIK.fit_words(nm, sz.x - icon_px - 24.0, 2)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tv.add_child(row)
 	var pr := UIK.label("", "", 18, UIK.col("gold", Color.GOLD))
 	row.add_child(pr)
-	var rk := UIK.label("", "", 15, UIK.col("dim", Color(0.75, 0.7, 0.62)))
-	row.add_child(rk)
-	b.set_meta("upgrade", id)
 	b.set_meta("name_label", nm)
-	b.set_meta("rank_label", rk)
 	b.set_meta("price_label", pr)
+	b.set_meta("row", row)
+	return b
+
+
+## Buy / Train / Sell share a row of any width: the text, which may also be the reason why not, steps down until it fits.
+func _fit_button(b: Button) -> void:
+	b.add_theme_font_size_override("font_size", _tab_px(b.atr(b.text), b.size.x - 54.0, 26))
+
+
+func _item_button(id: String, sz: Vector2, icon_px := 60.0) -> Button:
+	var d: Dictionary = DB.ITEMS[id]
+	var b := _tile(id, L.t(d["name"]), sz, icon_px)
+	(b.get_meta("price_label") as Label).text = str(run.buy_price(id))
+	var only: String = d.get("only", "")
+	if only != "":
+		# a sword or a bow: made for melee / ranged attacks (the details spell it out); faded when it isn't this hero's
+		var tag := UIK.icon_rect(ONLY_ICON[only], 22)
+		tag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		tag.modulate = Color(1, 1, 1, 1.0 if run.hero.item_fits(id) else 0.45)
+		(b.get_meta("row") as Control).add_child(tag)
+	b.set_meta("item", id)
+	b.pressed.connect(func(): _select(id))
+	return b
+
+
+## Training tile: icon, name, rank and next price (or why it can't be bought yet).
+func _upgrade_button(id: String) -> Button:
+	var b := _tile(id, L.t(DB.UPGRADES[id]["name"]), Vector2(card_w, 96), 60.0)
+	var rk := UIK.label("", "", 16, UIK.col("dim", Color(0.75, 0.7, 0.62)))
+	(b.get_meta("row") as Control).add_child(rk)
+	b.set_meta("upgrade", id)
+	b.set_meta("rank_label", rk)
 	b.pressed.connect(func(): _select_upgrade(id))
 	return b
 
@@ -335,6 +327,17 @@ func _select(id: String) -> void:
 	_refresh()
 
 
+func say(text: String, color: Color) -> void:
+	note.text = text
+	note.add_theme_color_override("font_color", color)
+	note.modulate.a = 1.0
+	if _note_tween:
+		_note_tween.kill()
+	_note_tween = create_tween()
+	_note_tween.tween_interval(1.8)
+	_note_tween.tween_property(note, "modulate:a", 0.0, 0.5)
+
+
 func _select_slot(i: int) -> void:
 	d_scroll.scroll_vertical = 0
 	selected_slot = i
@@ -346,7 +349,7 @@ func _select_slot(i: int) -> void:
 func _buy(choice: String) -> void:
 	if selected_up != "":
 		if run.buy_upgrade(selected_up) == "":
-			hud.show_toast("%s rank %d" % [DB.UPGRADES[selected_up]["name"], run.upgrade_rank(selected_up)], UIK.col("gold", Color.GOLD))
+			hud.show_toast(L.f("%s (rank %d)", [L.t(DB.UPGRADES[selected_up]["name"]), run.upgrade_rank(selected_up)]), UIK.col("gold", Color.GOLD))
 		_refresh()
 		return
 	if selected == "":
@@ -356,7 +359,7 @@ func _buy(choice: String) -> void:
 		c = "int"
 	var why := run.buy(selected, c)
 	if why == "":
-		hud.show_toast("Bought %s" % DB.ITEMS[selected]["name"], UIK.col("gold", Color.GOLD))
+		hud.show_toast(L.f("Bought: %s", [L.t(DB.ITEMS[selected]["name"])]), UIK.col("gold", Color.GOLD))
 	_refresh()
 
 
@@ -365,7 +368,7 @@ func _sell() -> void:
 		return
 	var nm: String = DB.ITEMS[run.hero.items[selected_slot]["id"]]["name"]
 	run.sell(selected_slot)
-	hud.show_toast("Sold %s" % nm, UIK.col("gold", Color.GOLD))
+	hud.show_toast(L.f("Sold: %s", [L.t(nm)]), UIK.col("gold", Color.GOLD))
 	selected_slot = -1
 	selected = ""
 	_refresh()
@@ -381,6 +384,14 @@ func _process(_d: float) -> void:
 func _refresh() -> void:
 	if gold_label == null:
 		return
+	_fill()
+	UIK.fit_words(d_name, d_name.size.x, 2, false)
+	d_coin.visible = d_price.text != ""
+	for b in [buy_btn, buy_alt_btn, sell_btn]:
+		_fit_button(b)
+
+
+func _fill() -> void:
 	gold_label.text = str(run.gold)
 	var owned := []
 	for it in run.hero.items:
@@ -405,7 +416,7 @@ func _refresh() -> void:
 	for id in run.build_needs():
 		if count >= 6:
 			break
-		var b := _item_button(id, Vector2(176, 76), false, 56.0)
+		var b := _item_button(id, Vector2(rec_w, 78), 54.0)
 		b.modulate = Color(1, 1, 1) if run.can_buy(id) == "" else Color(0.65, 0.65, 0.65)
 		rec_row.add_child(b)
 		count += 1
@@ -486,7 +497,7 @@ func _refresh() -> void:
 	if selected_slot >= 0:
 		var it2: Dictionary = run.hero.items[selected_slot]
 		var refund := int(DB.item_total_cost(it2["id"]) * 0.5) * int(it2.get("charges", 1))
-		d_price.text = L.f("Sell value: %d", [refund])
+		d_price.text = str(refund)
 		buy_btn.visible = false
 		sell_btn.visible = true
 		sell_btn.text = L.f("Sell +%d", [refund])
@@ -494,11 +505,10 @@ func _refresh() -> void:
 	sell_btn.visible = false
 	buy_btn.visible = true
 	var price := run.buy_price(selected)
-	d_price.text = L.f("Price: %d", [price])
+	d_price.text = str(price)
 	var why2 := run.can_buy(selected)
 	buy_btn.disabled = why2 != ""
 	buy_btn.text = L.t("Buy") if why2 == "" else L.t(why2)
-	buy_btn.add_theme_font_size_override("font_size", 22 if why2 == "" else 15)
 	if selected == "sage_circlet":
 		buy_btn.text = L.t("Buy (+Int)") if why2 == "" else L.t(why2)
 		buy_alt_btn.visible = why2 == ""
@@ -535,10 +545,9 @@ func _show_upgrade(id: String) -> void:
 	sell_btn.visible = false
 	buy_btn.visible = true
 	var why := run.can_upgrade(id)
-	d_price.text = "" if why.begins_with("Opens") or why == "Fully trained" else L.f("Next rank: %d", [run.upgrade_price(id)])
+	d_price.text = "" if why.begins_with("Opens") or why == "Fully trained" else str(run.upgrade_price(id))
 	buy_btn.disabled = why != ""
 	buy_btn.text = L.t("Train") if why == "" else L.t(why)
-	buy_btn.add_theme_font_size_override("font_size", 22 if why == "" else 15)
 
 
 static func _stat_text(k: String, v: float) -> String:

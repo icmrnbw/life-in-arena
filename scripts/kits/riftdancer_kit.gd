@@ -48,7 +48,7 @@ func free_cast(slot: int) -> bool:
 
 func skill_label(slot: int) -> String:
 	if slot == 2 and decoy != null and decoy.alive:
-		return "SWAP"
+		return L.t("SWAP")
 	return ""
 
 

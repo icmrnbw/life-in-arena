@@ -36,11 +36,10 @@ func setup(r: Run, h: Node) -> void:
 	hud = h
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var keys := ["Q", "W", "E", "R"]
 	for i in 4:
 		var sb := SkillButton.new()
 		var sid: String = run.hero.skill_ids[i]
-		sb.setup(i, keys[i], UIK.icon(sid), ULT_D if i == 3 else SKILL_D)
+		sb.setup(i, "" if UIK.touch_ui() else UIK.KEYS[i], UIK.icon(sid), ULT_D if i == 3 else SKILL_D)
 		sb.max_rank = run.hero.max_rank(i)
 		add_child(sb)
 		skill_buttons.append(sb)

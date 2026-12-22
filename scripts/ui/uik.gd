@@ -148,7 +148,7 @@ static func icon_button(text: String, icon_id: String, variation := "", min_size
 	var ic := icon_rect(icon_id, icon_px)
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(ic)
-	var l := label(text, "", font_size)
+	var l := label(text, "HeadLabel", font_size)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -180,6 +180,47 @@ static func fit_font(l: Label, width: float) -> void:
 		sz -= 1
 	if sz != l.get_theme_font_size("font_size"):
 		l.add_theme_font_size_override("font_size", sz)
+
+
+## For a wrapping label in a fixed frame: step the font down (to 65%) until no word is wider than `width`
+## and the text takes at most `lines` lines. The label breaks only between words. pin: also hold it at that width.
+static func fit_words(l: Label, width: float, lines := 2, pin := true) -> void:
+	var txt := l.atr(l.text) if l.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED else l.text
+	if width <= 0.0 or txt == "":
+		return
+	if not l.has_meta("fit_base"):
+		l.set_meta("fit_base", l.get_theme_font_size("font_size"))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.max_lines_visible = lines
+	if pin:
+		l.custom_minimum_size.x = width
+	var base: int = l.get_meta("fit_base")
+	var font := l.get_theme_font("font")
+	var room := width - 2.0
+	var sz := base
+	while sz > maxi(13, int(base * 0.65)):
+		var box := font.get_multiline_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, room, sz, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+		if box.x <= room and box.y <= font.get_height(sz) * lines + 1.0:
+			break
+		sz -= 1
+	l.add_theme_font_size_override("font_size", sz)
+
+
+## True on phones and tablets (or with --touch): no keyboard, so skills go without their Q W E R letters.
+static func touch_ui() -> bool:
+	return OS.has_feature("mobile") or Game.args.has("touch")
+
+
+const KEYS := ["Q", "W", "E", "R"]
+
+
+## A skill's name as shown in lists: "Q  Ember Totem" with a keyboard, "Ember Totem" on a phone.
+## form: which form it belongs to, for heroes with two skill sets ("beast").
+static func skill_title(id: String, slot: int, form := "") -> String:
+	var nm := L.t(DB.SKILLS[id]["name"])
+	if form != "":
+		nm += "  (%s)" % L.t(form)
+	return nm if touch_ui() else "%s  %s" % [KEYS[slot], nm]
 
 
 ## Let a swipe that starts on scroll content reach its ScrollContainer: non-button Controls stop the touch by default.

@@ -55,7 +55,7 @@ func can_cast(slot: int) -> bool:
 
 func skill_label(slot: int) -> String:
 	if slot == 2:
-		return "BEAST" if not beast() else "SPIRIT"
+		return L.t("BEAST") if not beast() else L.t("SPIRIT")
 	return ""
 
 
@@ -324,7 +324,7 @@ func on_wave_end() -> void:
 
 
 func hud_meter() -> Dictionary:
-	return {"type": "count", "label": "Beast form" if beast() else "Spirit form", "color": VIOLET}
+	return {"type": "count", "label": L.t("Beast form") if beast() else L.t("Spirit form"), "color": VIOLET}
 
 
 func bot_profile() -> Dictionary:

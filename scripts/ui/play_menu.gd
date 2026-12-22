@@ -32,11 +32,11 @@ static func create(on_choose: Callable, on_launch: Callable, on_back: Callable, 
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	head.add_child(title)
+	var ab: Button = null
 	if on_altar.is_valid():
-		var ab := UIK.button(L.f("Altar · %d Souls", [Meta.souls()]), "", Vector2(250, 64))
+		ab = UIK.button(L.f("Altar · %d Souls", [Meta.souls()]), "", Vector2(250, 64))
 		ab.name = "AltarButton"
 		ab.add_theme_color_override("font_color", SOUL_COL)
-		ab.pressed.connect(on_altar)
 		head.add_child(ab)
 	var go := UIK.button("Choose Hero", "PrimaryButton", Vector2(240, 72))
 	go.name = "GoButton"
@@ -71,12 +71,12 @@ static func create(on_choose: Callable, on_launch: Callable, on_back: Callable, 
 	var st := {"mode": start_mode, "tier": tier, "wave": 1, "allies": clampi(int(Profile.d().get("last_allies", 0)), 0, 3), "buttons": {},
 		"map": last_map if Maps.ORDER.has(last_map) else "pit", "view": "main" if start_mode in Modes.MAIN_MODES else "other",
 		"heat": {"classic": mini(int(lh.get("classic", 0)), Meta.heat_open("classic")), "delve": mini(int(lh.get("delve", 0)), Meta.heat_open("delve"))}}
+	if ab:
+		ab.pressed.connect(func(): on_altar.call(st["mode"]))
 	# the refresh lambda lives in st so the tier buttons it builds can call it again
 	st["refresh"] = func():
 		for id in st["buttons"]:
-			var b: Button = st["buttons"][id]
-			b.modulate = Color(1, 1, 1) if id == st["mode"] else Color(0.7, 0.67, 0.63)
-			(b.get_meta("ring") as Control).visible = id == st["mode"]
+			((st["buttons"][id] as Button).get_meta("ring") as Control).visible = id == st["mode"]
 		go.text = "Choose Hero" if st["mode"] in ["classic", "endless", "practice", "delve", "duels"] else "Start"
 		var keep := detail_holder.scroll_vertical if st.get("mode_shown", "") == st["mode"] else 0
 		st["mode_shown"] = st["mode"]
@@ -155,16 +155,16 @@ static func _bounty_panel() -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 3)
 	card.add_child(v)
-	v.add_child(UIK.label("Bounties", "", 20, UIK.col("gold", Color.GOLD)))
+	v.add_child(UIK.label("Bounties", "HeadLabel", 22, UIK.col("gold", Color.GOLD)))
 	for b in Meta.all_bounties():
 		var done: bool = b["done"]
 		var head := L.t("Weekly") + ": " if Meta.is_weekly(b) else ""
-		var l := UIK.label(head + Meta.bounty_text(b), "SmallLabel", 15, UIK.col("dim", Color(0.75, 0.7, 0.62)) if done else UIK.col("text", Color(0.95, 0.9, 0.82)))
+		var l := UIK.label(head + Meta.bounty_text(b), "SmallLabel", 17, UIK.col("dim", Color(0.75, 0.7, 0.62)) if done else UIK.col("text", Color(0.95, 0.9, 0.82)))
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(300, 0)
 		l.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		v.add_child(l)
-		var st := UIK.label(L.t("Done") if done else L.f("%d / %d  ·  +%d Souls", [int(b["prog"]), int(b["n"]), int(b["souls"])]), "SmallLabel", 14,
+		var st := UIK.label(L.t("Done") if done else L.f("%d / %d  ·  +%d Souls", [int(b["prog"]), int(b["n"]), int(b["souls"])]), "SmallLabel", 16,
 			Color(0.55, 0.9, 0.5) if done else SOUL_COL)
 		v.add_child(st)
 	return card
@@ -219,7 +219,7 @@ static func _start(st: Dictionary, on_choose: Callable, on_launch: Callable) -> 
 
 static func _mode_button(id: String, big := false) -> Button:
 	var md: Dictionary = Modes.MODES[id]
-	var b := UIK.button("", "", Vector2(360, 150 if big else 82))
+	var b := UIK.button("", "", Vector2(360, 128 if big else 82))
 	b.name = "Mode_" + id
 	var hb := HBoxContainer.new()
 	hb.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -228,7 +228,7 @@ static func _mode_button(id: String, big := false) -> Button:
 	hb.add_theme_constant_override("separation", 12)
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(hb)
-	var ic := UIK.icon_rect("portrait_" + Modes.daily(Modes.today())["hero"] if id == "daily" else md["icon"], 92 if big else 60)
+	var ic := UIK.icon_rect("portrait_" + Modes.daily(Modes.today())["hero"] if id == "daily" else md["icon"], 96 if big else 60)
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(ic)
 	var tv := VBoxContainer.new()
@@ -237,13 +237,13 @@ static func _mode_button(id: String, big := false) -> Button:
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(tv)
-	tv.add_child(Menus._outlined(UIK.label(L.t(md["name"]), "", 32 if big else 24, UIK.col("ember", Color(1, 0.55, 0.25))), 5))
-	tv.add_child(Menus._fit(UIK.label(_mode_line(id), "SmallLabel", 17 if big else 15, UIK.col("dim", Color(0.75, 0.7, 0.62)))))
+	tv.add_child(Menus._fit(Menus._outlined(UIK.label(L.t(md["name"]), "HeadLabel", 32 if big else 24, UIK.col("ember", Color(1, 0.55, 0.25))), 5)))
+	tv.add_child(Menus._fit(UIK.label(_mode_line(id), "SmallLabel", 18 if big else 16, UIK.col("dim", Color(0.75, 0.7, 0.62)).lightened(0.15))))
 	if big:
 		var ho := Meta.heat_open(id)
 		var hbst := Meta.heat_best(id)
-		var ht := L.f("Heat %d beaten", [hbst]) if hbst > 0 else (L.f("Heat %d open", [ho]) if ho > 0 else L.t("Win on Hard to open Heat"))
-		tv.add_child(Menus._fit(UIK.label(ht, "SmallLabel", 15, Color(1.0, 0.5, 0.3) if ho > 0 else UIK.col("dim", Color(0.75, 0.7, 0.62)))))
+		if ho > 0:
+			tv.add_child(Menus._fit(UIK.label(L.f("Heat %d beaten", [hbst]) if hbst > 0 else L.f("Heat %d open", [ho]), "SmallLabel", 17, Color(1.0, 0.5, 0.3))))
 	var ring := Panel.new()
 	ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -299,64 +299,68 @@ static func _mode_detail(st: Dictionary, refresh: Callable) -> Control:
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size = Vector2(300, 0)
 	v.add_child(desc)
+	# two columns: how hard it is on the left, who comes along and where on the right
+	var both: bool = md.get("tiers", false) and (mode in ALLY_MODES or mode in MAP_MODES)
+	var left := v
+	var right := v
+	if both:
+		var cols := HBoxContainer.new()
+		cols.add_theme_constant_override("separation", 26)
+		v.add_child(cols)
+		left = _column(cols)
+		right = _column(cols)
 	if md.get("tiers", false):
-		v.add_child(UIK.label("Difficulty", "", 20, UIK.col("gold", Color.GOLD)))
+		left.add_child(_head("Difficulty"))
 		var row := _flow()
-		v.add_child(row)
+		left.add_child(row)
 		for t in Modes.TIER_ORDER:
 			var td: Dictionary = Modes.TIERS[t]
 			var open := Profile.tier_unlocked(t)
-			var tb := UIK.button(L.t(td["name"]) if open else L.f("%s (locked)", [L.t(td["name"])]), "PrimaryButton" if t == st["tier"] else "", Vector2(150, 64))
+			var tb := UIK.button(L.t(td["name"]) if open else L.f("%s (locked)", [L.t(td["name"])]), "PrimaryButton" if t == st["tier"] else "", Vector2(140, 64))
 			tb.name = "Tier_" + t
-			tb.add_theme_color_override("font_color", td["color"] if open else Color(0.55, 0.52, 0.5))
+			tb.add_theme_font_size_override("font_size", 24)
+			if t != st["tier"]:   # the chosen one is orange already: its own colour would vanish on it
+				tb.add_theme_color_override("font_color", td["color"] if open else Color(0.55, 0.52, 0.5))
 			tb.disabled = not open
 			var tid: String = t
 			tb.pressed.connect(func():
 				st["tier"] = tid
 				refresh.call_deferred())   # deferred: this button is freed by the rebuild
 			row.add_child(tb)
-		var td2: Dictionary = Modes.TIERS[st["tier"]]
-		var tl := UIK.label(L.t(td2["desc"]), "SmallLabel", 18, UIK.col("dim", Color(0.75, 0.7, 0.62)))
-		tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		tl.custom_minimum_size = Vector2(300, 0)
-		v.add_child(tl)
+		left.add_child(_note(Modes.TIERS[st["tier"]]["desc"]))
 		if not Profile.tier_unlocked("extreme"):
-			v.add_child(_wrap(UIK.label("Extreme unlocks when you clear wave 10 on Hard.", "SmallLabel", 16, UIK.col("dim", Color(0.75, 0.7, 0.62)))))
+			left.add_child(_note("Extreme unlocks when you clear wave 10 on Hard."))
 	if mode in Modes.MAIN_MODES:
-		_heat_rows(v, st, refresh)
+		_heat_rows(left, st, refresh)
 	if mode in ALLY_MODES:
-		v.add_child(UIK.label("Allies", "", 20, UIK.col("gold", Color.GOLD)))
+		right.add_child(_head("Allies"))
 		var arow := _flow()
-		v.add_child(arow)
+		right.add_child(arow)
 		for n in 4:
 			var ab := UIK.button(L.t("None") if n == 0 else str(n), "PrimaryButton" if n == int(st["allies"]) else "", Vector2(96 if n == 0 else 72, 60))
 			ab.name = "Allies_%d" % n
+			ab.add_theme_font_size_override("font_size", 24)
 			var nn := n
 			ab.pressed.connect(func():
 				st["allies"] = nn
 				refresh.call_deferred())   # deferred: this button is freed by the rebuild
 			arow.add_child(ab)
-		var al := UIK.label(L.t("AI heroes fight beside you. The first deals the other damage type. Each ally gives foes +85% HP and +30% damage.") if int(st["allies"]) > 0
-			else L.t("Bring up to 3 AI heroes into the Pit with you."), "SmallLabel", 17, UIK.col("dim", Color(0.75, 0.7, 0.62)))
-		al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		al.custom_minimum_size = Vector2(300, 0)
-		v.add_child(al)
+		right.add_child(_note("AI heroes fight beside you. The first deals the other damage type. Each ally gives foes +85% HP and +30% damage." if int(st["allies"]) > 0
+			else "Bring up to 3 AI heroes into the Pit with you."))
 	if mode in MAP_MODES:
-		v.add_child(UIK.label("Arena", "", 20, UIK.col("gold", Color.GOLD)))
+		right.add_child(_head("Arena"))
 		var mrow := _flow()
-		v.add_child(mrow)
+		right.add_child(mrow)
 		for id in Maps.ORDER:
-			var mb := UIK.button(L.t(Maps.map_name(id)), "PrimaryButton" if id == st["map"] else "", Vector2(220, 60))
+			var mb := UIK.button(L.t(Maps.map_name(id)), "PrimaryButton" if id == st["map"] else "", Vector2(150, 60))
 			mb.name = "Map_" + id
+			mb.add_theme_font_size_override("font_size", 24)
 			var mid: String = id
 			mb.pressed.connect(func():
 				st["map"] = mid
 				refresh.call_deferred())   # deferred: this button is freed by the rebuild
 			mrow.add_child(mb)
-		var ml2 := UIK.label(L.t(Maps.MAPS[st["map"]]["desc"]), "SmallLabel", 17, UIK.col("dim", Color(0.75, 0.7, 0.62)))
-		ml2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ml2.custom_minimum_size = Vector2(300, 0)
-		v.add_child(ml2)
+		right.add_child(_note(Maps.MAPS[st["map"]]["desc"]))
 	if mode in ALLY_MODES:
 		Profile.d()["last_allies"] = int(st["allies"])
 	match mode:
@@ -400,17 +404,13 @@ static func _mode_detail(st: Dictionary, refresh: Callable) -> Control:
 			row.add_child(minus)
 			row.add_child(wl)
 			row.add_child(plus)
-			v.add_child(_wrap(UIK.label("Your hero starts at the level and gold of that wave. Every hero is playable here.", "SmallLabel", 17, UIK.col("dim", Color(0.75, 0.7, 0.62)))))
+			v.add_child(_note("Your hero starts at the level and gold of that wave. Every hero is playable here."))
 		"endless":
-			v.add_child(_wrap(UIK.label("Bosses return every 5th wave, tougher with each lap past wave 20.", "SmallLabel", 17, UIK.col("dim", Color(0.75, 0.7, 0.62)))))
+			v.add_child(_note("Bosses return every 5th wave, tougher with each lap past wave 20."))
 		"delve":
-			var dl := UIK.label("Bosses guard depths 3, 6 and 10. Ember wells heal you once, side rooms hide treasure. The camp and shop wait between depths.",
-				"SmallLabel", 17, UIK.col("dim", Color(0.75, 0.7, 0.62)))
-			dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			dl.custom_minimum_size = Vector2(300, 0)
-			v.add_child(dl)
+			v.add_child(_note("Bosses guard depths 3, 6 and 10. Ember wells heal you once, side rooms hide treasure. The camp and shop wait between depths."))
 		"training":
-			v.add_child(_wrap(UIK.label("You play the Ashwarden and can't fall. Takes about three minutes.", "SmallLabel", 17, UIK.col("dim", Color(0.75, 0.7, 0.62)))))
+			v.add_child(_note("You play the Ashwarden and can't fall. Takes about three minutes."))
 	return card
 
 
@@ -418,31 +418,51 @@ static func _mode_detail(st: Dictionary, refresh: Callable) -> Control:
 static func _heat_rows(v: VBoxContainer, st: Dictionary, refresh: Callable) -> void:
 	var mode: String = st["mode"]
 	var open := Meta.heat_open(mode)
-	v.add_child(UIK.label("Heat", "", 20, UIK.col("gold", Color.GOLD)))
 	if open == 0:
-		v.add_child(_wrap(UIK.label("Win a run on Hard or Extreme to open Heat 1: a curse that makes the next run tougher and pays 25% more Souls. Each win opens the next Heat.",
-			"SmallLabel", 17, UIK.col("dim", Color(0.75, 0.7, 0.62)))))
+		# nothing to choose yet: one line once the player has a few runs behind them, nothing before that
+		if int(Profile.d()["totals"]["runs"]) >= DB.STARTER_RUNS:
+			v.add_child(_head("Heat"))
+			v.add_child(_note("Win a run on Hard or Extreme to open Heat 1: a curse that makes the next run tougher and pays 25% more Souls. Each win opens the next Heat."))
 		return
+	v.add_child(_head("Heat"))
 	var cur := clampi(int(st["heat"][mode]), 0, open)
 	var row := _flow(8)
 	v.add_child(row)
 	for n in open + 1:
 		var hb := UIK.button(str(n), "PrimaryButton" if n == cur else "", Vector2(64, 60))
 		hb.name = "Heat_%d" % n
+		hb.add_theme_font_size_override("font_size", 24)
 		var nn := n
 		hb.pressed.connect(func():
 			st["heat"][mode] = nn
 			refresh.call_deferred())   # deferred: this button is freed by the rebuild
 		row.add_child(hb)
 	if cur == 0:
-		v.add_child(_wrap(UIK.label("No curses. Pick a Heat for a tougher run that pays more Souls.", "SmallLabel", 17, UIK.col("dim", Color(0.75, 0.7, 0.62)))))
+		v.add_child(_note("No curses. Pick a Heat for a tougher run that pays more Souls."))
 		return
-	v.add_child(_wrap(UIK.label(L.f("+%d%% Souls and score. Curses:", [int(round(cur * Meta.HEAT_SOULS * 100))]), "SmallLabel", 17, SOUL_COL)))
+	v.add_child(_wrap(UIK.label(L.f("+%d%% Souls and score. Curses:", [int(round(cur * Meta.HEAT_SOULS * 100))]), "SmallLabel", 18, SOUL_COL)))
 	for i in cur:
 		var h: Dictionary = Modes.HEAT[i]
-		var hl := _wrap(UIK.label("%d. %s: %s" % [i + 1, L.t(h["name"]), L.t(h["desc"])], "SmallLabel", 16, Color(1.0, 0.62, 0.45)))
+		var hl := _wrap(UIK.label("%d. %s: %s" % [i + 1, L.t(h["name"]), L.t(h["desc"])], "SmallLabel", 17, Color(1.0, 0.62, 0.45)))
 		hl.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 		v.add_child(hl)
+
+
+static func _column(parent: Control) -> VBoxContainer:
+	var c := VBoxContainer.new()
+	c.add_theme_constant_override("separation", 10)
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(c)
+	return c
+
+
+static func _head(text: String) -> Label:
+	return UIK.label(text, "HeadLabel", 22, UIK.col("gold", Color.GOLD))
+
+
+## A dim explanation under a choice.
+static func _note(text: String) -> Label:
+	return _wrap(UIK.label(L.t(text), "SmallLabel", 18, UIK.col("dim", Color(0.75, 0.7, 0.62)).lightened(0.1)))
 
 
 static func _wrap(l: Label) -> Label:
@@ -536,11 +556,17 @@ static func records(on_back: Callable) -> Control:
 	var p := Profile.d()
 	# left: totals and bests
 	var lc := UIK.panel("FramePanel")
-	lc.custom_minimum_size = Vector2(400, 0)
+	lc.custom_minimum_size = Vector2(500, 0)
 	body.add_child(lc)
-	var lv := VBoxContainer.new()
-	lv.add_theme_constant_override("separation", 4)
-	lc.add_child(lv)
+	var ls := ScrollContainer.new()
+	ls.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	lc.add_child(ls)
+	var lv := GridContainer.new()
+	lv.columns = 2
+	lv.add_theme_constant_override("h_separation", 14)
+	lv.add_theme_constant_override("v_separation", 3)
+	lv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ls.add_child(lv)
 	var t: Dictionary = p["totals"]
 	var rows := [["Runs", str(int(t["runs"]))], ["Victories", str(int(t["wins"]))], ["Waves cleared", str(int(t["waves"]))],
 		["Bosses beaten", str(int(t["bosses"]))], ["Enemies slain", str(int(t["kills"]))], ["Time in the Pit", UIK.fmt_time(float(t["time"]))]]
@@ -548,18 +574,22 @@ static func records(on_back: Callable) -> Control:
 		rows.append([L.f("Best wave, %s", [L.t(Modes.TIERS[tr]["name"])]), str(int(p["tier_best"].get(tr, 0))) if Profile.tier_unlocked(tr) else L.t("locked")])
 	rows.append(["Best wave, Endless", str(int(p["endless_best"]))])
 	rows.append(["Deepest Delve", str(int(p.get("delve_best", 0)))])
-	rows.append(["Highest Heat beaten", "%s %d  ·  %s %d" % [L.t("Survival"), maxi(0, Meta.heat_best("classic")), L.t("Delve"), maxi(0, Meta.heat_best("delve"))]])
+	for mm in Modes.MAIN_MODES:
+		if Meta.heat_open(mm) > 0:
+			rows.append(["%s · %s" % [L.t("Highest Heat beaten"), L.t(Modes.MODES[mm]["name"])], str(maxi(0, Meta.heat_best(mm)))])
 	rows.append(["Souls earned", str(int(p.get("souls_total", 0)))])
 	var dr := Profile.daily_today()
 	rows.append(["Daily Run today", L.f("score %d", [int(dr["best_score"])]) if int(dr["runs"]) > 0 else L.t("not played")])
 	for r in rows:
-		var h := HBoxContainer.new()
-		var a := UIK.label(L.t(r[0]), "", 19, UIK.col("dim", Color(0.75, 0.7, 0.62)))
-		a.custom_minimum_size = Vector2(230, 0)
+		var a := UIK.label(L.t(r[0]), "", 20, UIK.col("dim", Color(0.75, 0.7, 0.62)).lightened(0.1))
+		a.custom_minimum_size = Vector2(200, 0)
+		a.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		a.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		h.add_child(a)
-		h.add_child(UIK.label(r[1], "", 19, UIK.col("text", Color(0.95, 0.9, 0.82))))
-		lv.add_child(h)
+		lv.add_child(a)
+		var val := UIK.label(r[1], "", 20, UIK.col("text", Color(0.95, 0.9, 0.82)))
+		val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		lv.add_child(val)
+	UIK.pass_touch(ls)
 	# right: heroes, with how to unlock the locked ones
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -571,6 +601,7 @@ static func records(on_back: Callable) -> Control:
 	scroll.add_child(hl)
 	for id in DB.HERO_ORDER:
 		hl.add_child(_hero_record_row(id))
+	UIK.pass_touch(hl)
 	return root
 
 
@@ -595,11 +626,11 @@ static func _hero_record_row(id: String) -> Control:
 	tv.add_theme_constant_override("separation", 0)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(tv)
-	tv.add_child(UIK.label(DB.HEROES[id]["name"], "", 21, UIK.col("ember", Color(1, 0.55, 0.25)) if open else Color(0.6, 0.57, 0.53)))
+	tv.add_child(UIK.label(DB.HEROES[id]["name"], "HeadLabel", 22, UIK.col("ember", Color(1, 0.55, 0.25)) if open else Color(0.6, 0.57, 0.53)))
 	if open:
 		var hr: Dictionary = Profile.d()["heroes"].get(id, {})
 		tv.add_child(UIK.label(L.f("Mastery %d", [Meta.mastery(id)]) + "  ·  " + L.f("Runs %d  ·  best wave %d  ·  victories %d", [int(hr.get("runs", 0)), int(hr.get("best_wave", 0)), int(hr.get("wins", 0))]),
-			"SmallLabel", 16, UIK.col("text", Color(0.9, 0.86, 0.8))))
+			"SmallLabel", 18, UIK.col("text", Color(0.9, 0.86, 0.8))))
 	else:
 		var pr := Profile.progress(id)
 		tv.add_child(UIK.label(L.f("Locked: %s (%d / %d)", [L.t(Modes.UNLOCKS[id]["text"]), pr[0], pr[1]]), "SmallLabel", 16, UIK.col("dim", Color(0.75, 0.7, 0.62))))

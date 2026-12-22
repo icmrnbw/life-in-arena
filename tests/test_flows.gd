@@ -8,12 +8,24 @@ var passed := 0
 var failed := 0
 var fails: Array = []
 var _section := ""
+var _log := preload("res://tests/err_sink.gd").new()
+var _err_mark := 0
 var main: Node
 
 
 func section(s: String) -> void:
+	_end_section()
 	_section = s
+	_err_mark = _log.count()
 	print("\n== ", s)
+
+
+## A section where the engine or a script logged an error fails.
+func _end_section() -> void:
+	if _section == "":
+		return
+	var n: int = _log.count()
+	check(n == _err_mark, "no errors logged", "; ".join(_log.errs.slice(_err_mark, mini(n, _err_mark + 3))))
 
 
 func check(cond: bool, what: String, detail := "") -> void:
@@ -29,6 +41,11 @@ func check(cond: bool, what: String, detail := "") -> void:
 func frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
+
+
+## The phone's Back button.
+func press_back() -> void:
+	main.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
 
 
 func wait(sec: float) -> void:
@@ -59,6 +76,7 @@ func _win(p: Vector2) -> Vector2:
 
 
 func _ready() -> void:
+	OS.add_logger(_log)
 	_main.call_deferred()
 
 
@@ -70,15 +88,11 @@ func _main() -> void:
 	main = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child(main)
 	await frames(3)
-	await test_menu_flow()
-	await test_hero_gallery()
-	await test_touch()
-	await test_pause_back_focus()
-	await test_shop_flow()
-	await test_end_screens()
-	await test_modes_flow()
-	await test_meta_flow()
-	await test_release_prep()
+	for t in ["menu_flow", "hero_gallery", "touch", "pause_back_focus", "shop_flow", "end_screens", "modes_flow", "meta_flow", "release_prep", "credits"]:
+		if Game.arg("only", t) == t:      # -- --only=credits runs just that one
+			await call("test_" + t)
+	_end_section()
+	OS.remove_logger(_log)
 	print("\n==== RESULT: %d passed, %d failed" % [passed, failed])
 	for f in fails:
 		print("FAILED: ", f)
@@ -148,7 +162,15 @@ func test_menu_flow() -> void:
 	var quit := find_button(main.pause_ui, "Quit to Title")
 	quit.pressed.emit()
 	await frames(3)
-	check(not get_tree().paused and main.run == null and game().state["phase"] == "menu", "Quit to Title returns to title, unpaused")
+	check(main.run != null and main.pause_ui.find_child("Confirm", true, false) != null, "Quit to Title asks first")
+	press_back()
+	await frames(3)
+	check(main.pause_ui != null and main.pause_ui.find_child("Confirm", true, false) == null, "Back takes the question away, not the pause menu")
+	quit.pressed.emit()
+	await frames(3)
+	(main.pause_ui.find_child("YesButton", true, false) as Button).pressed.emit()
+	await frames(3)
+	check(not get_tree().paused and main.run == null and game().state["phase"] == "menu", "Yes returns to title, unpaused")
 	main.show_hero_select()
 	await frames(2)
 	main.start_run("riftdancer", 1)
@@ -171,8 +193,13 @@ func test_hero_gallery() -> void:
 	check(game().state["phase"] == "gallery" and g is HeroGallery, "Heroes -> gallery")
 	check(g._model != null and g._model.get_parent() == g._turntable, "hero model on the turntable")
 	var yaw: float = g._turntable.rotation.y
-	await wait(0.3)
-	check(g._turntable.rotation.y > yaw, "turntable spins on its own")
+	check(is_equal_approx(yaw, HeroGallery.START_TURN), "the hero faces the player at first", str(yaw))
+	for i in 60:          # game time runs slower than the clock on a busy machine
+		await wait(0.2)
+		if g._turntable.rotation.y > yaw:
+			break
+	check(g._turntable.rotation.y > yaw, "then the turntable spins on its own")
+	g._turntable.rotation.y = yaw
 	g._on_stage_input(_drag_ev(Vector2(-200, 0)))
 	check(g._turntable.rotation.y < yaw, "dragging turns the model")
 	(g._tiles["gunsmith"] as Button).pressed.emit()
@@ -372,7 +399,7 @@ func test_touch() -> void:
 	check(tc.ITEM_D >= 96.0, "active item button >= 96 px base", str(tc.ITEM_D))
 	check(60.0 * 2 >= 96.0, "+ badge hit area >= 96 px base", "badge hit diameter = 60 px")
 	for b in run.hud.slot_nodes:
-		check(b.size.x >= 96.0 and b.size.y >= 96.0, "inventory slot button >= 96 px", str(b.size))
+		check(b.size.x >= 84.0 and b.size.y >= 84.0, "inventory slot button >= 84 px (48 dp on a 1080p phone)", str(b.size))
 		break
 	check(run.hud.pause_btn.size.x >= 96.0, "pause button >= 96", str(run.hud.pause_btn.size))
 	check(run.hud.info_btn.size.x >= 96.0, "skill info button >= 96", str(run.hud.info_btn.size))
@@ -844,7 +871,9 @@ func test_meta_flow() -> void:
 	check(picked and main.choice_ui == null and not get_tree().paused and main.run.hero.relics.size() == 1, "picking a boon closes the card", str(main.run.hero.relics))
 	# altar
 	Meta.add_souls(200)
-	main.show_altar()
+	main.show_play("classic")
+	await frames(3)
+	(main.screen.find_child("AltarButton", true, false) as Button).pressed.emit()
 	await frames(3)
 	check(game().state["phase"] == "altar", "Altar screen opens")
 	var buy := main.screen.find_child("Buy_vitality", true, false) as Button
@@ -862,6 +891,12 @@ func test_meta_flow() -> void:
 	await frames(3)
 	var ab := main.screen.find_child("AltarButton", true, false) as Button
 	check(ab != null and ab.get_global_rect().end.y * 1.0 <= vis.y + 1.0, "title shows the Altar button on screen", str(ab.get_global_rect()) if ab else "")
+	ab.pressed.emit()
+	await frames(3)
+	check(game().state["phase"] == "altar", "the title opens it too")
+	press_back()
+	await frames(3)
+	check(game().state["phase"] == "menu", "and the phone's Back button goes back to the title")
 	Profile.reset()
 
 
@@ -932,3 +967,52 @@ func test_release_prep() -> void:
 	game().apply_settings()
 	main.show_title()
 	await frames(2)
+
+
+# ------------------------------------------------------------------ 1.0: the notices the engine and the fonts ask for
+func test_credits() -> void:
+	section("Settings -> Credits: licences of the engine and the fonts; Back closes one card at a time")
+	main.show_title()
+	await frames(2)
+	main.show_settings()
+	await frames(2)
+	await _credits_over(main.overlay, "title")
+	press_back()
+	await frames(2)
+	check(main.overlay == null and game().state["phase"] == "menu", "title: Back again closes the settings")
+	main.start_run("ashwarden", 1)
+	await frames(3)
+	main.pause_game()
+	await frames(2)
+	(main.pause_ui.find_child("SettingsButton", true, false) as Button).pressed.emit()
+	await frames(2)
+	await _credits_over(main.pause_ui, "pause")
+	press_back()
+	await frames(2)
+	check(main.pause_ui != null and main.pause_ui.find_child("SettingsPanel", true, false) == null, "pause: Back again closes the settings, not the pause menu")
+	press_back()
+	await frames(2)
+	check(main.pause_ui == null, "pause: the third Back resumes")
+	main.show_title()
+	await frames(2)
+
+
+func _credits_over(menu: Node, where: String) -> void:
+	var b := menu.find_child("CreditsButton", true, false) as Button
+	check(b != null, where + ": Settings has a Credits button")
+	if b == null:
+		return
+	b.pressed.emit()
+	await frames(3)
+	var c := menu.find_child("CreditsPanel", true, false)
+	check(c != null, where + ": it opens the credits")
+	if c == null:
+		return
+	var txt := ""
+	for l in c.find_children("*", "Label", true, false):
+		txt += (l as Label).text + "\n"
+	var missing := ["Godot Engine", "Permission is hereby granted, free of charge", "SIL OPEN FONT LICENSE", "The Alegreya Project Authors", "Adobe", "Google", "FreeType"].filter(func(k): return not txt.containsn(k))
+	check(missing.is_empty(), where + ": engine, fonts and their licences are all there", ", ".join(missing))
+	press_back()
+	await frames(2)
+	check(menu.find_child("CreditsPanel", true, false) == null and menu.find_child("SettingsPanel", true, false) != null or menu.name == "SettingsPanel" and menu.find_child("CreditsPanel", true, false) == null, where + ": Back closes the credits and leaves the settings open")

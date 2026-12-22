@@ -15,6 +15,11 @@ func _main() -> void:
 	await test_sound_moments()
 	await test_vault_bursts()
 	test_saves_survive_a_kill()
+	await test_particle_size()
+	await test_damage_numbers_spread()
+	await test_hints_can_be_read()
+	await test_nothing_left_in_english()
+	await test_wave_banner_says_it_once()
 	_end_section()
 	print("\n==== RESULT: %d passed, %d failed" % [passed, failed])
 	for f in fails:
@@ -236,3 +241,187 @@ func _cut(path: String) -> void:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	f.store_string(txt.substr(0, txt.length() / 2))
 	f.close()
+
+
+# ------------------------------------------------------------------ effects
+## A billboard material drops the size each particle was given unless it is told to keep it: every spark, ember,
+## rain splash and trail in the game was drawn a full metre wide (the "big bright blobs").
+func test_particle_size() -> void:
+	section("sparks and splashes are drawn at the size they were given")
+	var seen := 0
+	var wrong := []
+	var holder := Node3D.new()
+	add_child(holder)
+	Art.set_fx_root(holder)
+	for kind in ["heal", "level_up", "explosion", "teleport", "ring_burst", "zone", "ash_wall", "death_burst"]:
+		Art.fx(kind, {"pos": Vector3.ZERO, "from": Vector3.ZERO, "to": Vector3(3, 0, 0), "radius": 2.0, "duration": 1.0})
+	for kind in ["fire_bolt", "frost_bolt", "vial"]:
+		holder.add_child(Art.create_projectile(kind))
+	var fx := WeatherFxScript.new()
+	holder.add_child(fx)
+	fx.setup(holder)
+	for p in holder.find_children("*", "CPUParticles3D", true, false):
+		var m := (p as CPUParticles3D).material_override as BaseMaterial3D
+		if m == null or m.billboard_mode != BaseMaterial3D.BILLBOARD_PARTICLES:
+			continue
+		seen += 1
+		if not m.billboard_keep_scale:
+			wrong.append(str(p.get_parent().name) + "/" + str(p.name))
+	check(seen > 10, "found the particle systems", str(seen))
+	check(wrong.is_empty(), "each keeps its own size", "%d of %d: %s" % [wrong.size(), seen, str(wrong.slice(0, 5))])
+	Art.set_fx_root(null)
+	holder.queue_free()
+	await get_tree().process_frame
+
+
+const WeatherFxScript := preload("res://art/weather_fx.gd")
+
+
+## Ten hits on one crowd used to print ten numbers on top of each other: an unreadable blot.
+func test_damage_numbers_spread() -> void:
+	section("numbers that pop up together do not cover each other")
+	var r := make_run("ashwarden", 1)
+	start_wave(r)
+	await get_tree().process_frame
+	for i in 8:
+		r.fx("damage_number", {"pos": r.hero.pos + Vector3(0.1 * i, 2.0, -0.05 * i), "amount": 43, "crit": i == 4})
+	var cam := get_viewport().get_camera_3d()
+	check(cam != null, "a camera to measure with")
+	var boxes: Array[Rect2] = []
+	for n in Art._get_fx_root().get_children():
+		if str(n.get("kind")) == "damage_number":
+			boxes.append(n.data["box"])
+	check(boxes.size() == 8, "all eight are shown", str(boxes.size()))
+	var hits := 0
+	for i in boxes.size():
+		for j in range(i + 1, boxes.size()):
+			if boxes[i].grow(-2.0).intersects(boxes[j]):
+				hits += 1
+	check(hits == 0, "none overlaps another", "%d pairs" % hits)
+	free_run(r)
+
+
+## A hint was on screen for 1.6 s whatever its length, up to three at once in the middle of the fight.
+func test_hints_can_be_read() -> void:
+	section("long hints come one at a time and stay long enough to read")
+	var r := make_run("ashwarden", 1)
+	var hud = r.hud
+	if hud == null:
+		hud = load("res://scripts/ui/hud.gd").new()
+		r.add_child(hud)
+		hud.setup(r)
+	var a := "Iron Hulk! Plate armor turns weapons aside, but spells melt it. Magic heroes, take this one."
+	var b := "Hexed! Hexcaster bolts halve your healing. They are slow: sidestep them or hide behind pillars and barrels."
+	hud.banner_box.visible = false
+	hud.show_toast(a, Color.GOLD)
+	hud.show_toast(b, Color.GOLD)
+	hud.show_toast("Not enough mana", Color.SKY_BLUE)
+	hud.tick_hints(0.02)
+	check(hud.hint_pill.visible and hud.hint_label.text == L.t(a), "the first hint is up", hud.hint_label.text)
+	check(hud.toast_box.get_child_count() == 1, "short feedback does not wait for it", str(hud.toast_box.get_child_count()))
+	hud.tick_hints(3.5)
+	check(hud.hint_label.text == L.t(a), "90 letters are still there after 3.5 s", hud.hint_label.text)
+	var t := 0.0
+	while hud.hint_label.text != L.t(b) and t < 6.0:
+		hud.tick_hints(0.1)
+		t += 0.1
+	check(hud.hint_label.text == L.t(b), "then the second one", "%.1f s" % t)
+	hud.show_banner("Wave 2", "")
+	hud.show_toast("Warding elites shield nearby foes. Kill the warder first!", Color.GOLD)
+	for i in 120:
+		hud.tick_hints(0.1)
+	check(not hud.hint_pill.visible, "a hint waits while a big banner is up")
+	# the shop covers the HUD: what happened there is said in its header (toasts used to pop up behind it)
+	hud.open_shop()
+	r.gold = 5000
+	hud.shop.selected = "iron_knuckles"
+	hud.shop._buy("")
+	check(hud.shop.note.text.contains(L.t(DB.ITEMS["iron_knuckles"]["name"])), "buying is confirmed in the shop", hud.shop.note.text)
+	r.gold = 0
+	hud.shop._buy("")
+	check(hud.shop.note.text == L.t("Not enough gold"), "and so is a refusal", hud.shop.note.text)
+	hud.close_shop()
+	await free_run(r)
+	# the same tip in every run is noise for someone who has played for a week
+	Profile.d()["hints"].clear()
+	var shown := 0
+	for i in 5:
+		var q := make_run("ashwarden", 1)
+		q.toast_requested.connect(func(_t, _c): shown_hints.append(1))
+		shown_hints.clear()
+		q.hint_once("hex", a)
+		q.hint_once("hex", a)
+		shown += shown_hints.size()
+		await free_run(q)
+	check(shown == Run.HINT_RUNS, "a tip shows in the first runs only", str(shown))
+
+
+var shown_hints := []
+
+
+## Short words that kits and foes draw themselves (skill labels, meters, floating words, damage tags) were never
+## collected for translation: a Russian player read "SWAP", "Poise 2 / 5", "Resisted", "Ashwarden (ally)".
+func test_nothing_left_in_english() -> void:
+	section("words drawn by kits, foes and the end screen are translated too")
+	var was := L.lang
+	L.set_lang("ru")
+	var seen := {}
+	var see := func(text: String, where: String) -> void:
+		if text.strip_edges() != "" and not seen.has(L.t(text)):
+			seen[L.t(text)] = where
+	for id in DB.HERO_ORDER:
+		var r := make_run(id, 9)
+		r.toast_requested.connect(func(t, _c): see.call(t, id + " toast"))
+		r.banner_requested.connect(func(t, sub): see.call(t, id + " banner"); see.call(sub, id + " banner"))
+		start_wave(r)
+		power_up(r.hero)
+		for i in 150:
+			if i % 25 == 0:
+				cast_all(r)
+			r.hero.hp = r.hero.max_hp
+			r._step(1.0 / 15.0)
+			for slot in 4:
+				see.call(r.hero.kit.skill_label(slot), id + " skill label")
+			see.call(String(r.hero.kit.hud_meter().get("label", "")), id + " meter")
+		for tag in r.stats["damage_by"]:
+			see.call(Menus.source_name(tag), id + " damage")
+		if id == "duelist":
+			r.hero.kit.parry_t = 0.5
+			see.call(String(r.hero.kit.hud_meter().get("label", "")), id + " parry")
+		await free_run(r)
+	see.call(Menus.source_name("Ashwarden (ally)"), "allies")
+	see.call("Weak!", "foes")
+	see.call("Resisted", "foes")
+	var latin := RegEx.create_from_string("[A-Za-z]{2,}")
+	var left := []
+	for w in seen:
+		var rest: String = w
+		for id in DB.HERO_ORDER:
+			rest = rest.replace(DB.HEROES[id]["name"], "")
+		if latin.search(rest):
+			left.append("%s (%s)" % [w, seen[w]])
+	L.set_lang(was)
+	check(seen.size() > 60, "the words were collected", str(seen.size()))
+	check(left.is_empty(), "none of them is English", "\n         ".join(left))
+
+
+# --- "Bloodthirsty · Bloodthirsty": waves named after their twist said it twice ---
+func test_wave_banner_says_it_once() -> void:
+	var twice := []
+	var r := make_run("ashwarden", 1)
+	var got := [""]
+	r.banner_requested.connect(func(_t, sub): got[0] = sub)
+	for w in DB.WAVES:
+		r.phase = "prep"
+		r.wave = w
+		got[0] = ""
+		start_wave(r)
+		var parts: Array = Array(String(got[0]).split("  ·  "))
+		if parts.size() > 1 and parts[0] == parts[1]:
+			twice.append("%d: %s" % [w, got[0]])
+		for e in r.enemies.duplicate():
+			e.queue_free()
+		r.enemies.clear()
+		r.spawn_queue.clear()
+	check(twice.is_empty(), "a wave named after its twist says it once", ", ".join(twice))
+	await free_run(r)

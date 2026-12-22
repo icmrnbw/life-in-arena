@@ -5,6 +5,7 @@ extends Control
 
 const TURN_SPEED := 0.45          # idle spin, rad/s
 const IDLE_SPIN_DELAY := 2.5      # seconds after a drag before the idle spin resumes
+const START_TURN := PI - 0.45     # models look down -Z: a new hero faces the player, a little to one side
 
 var on_back: Callable
 var hero_id := ""
@@ -21,7 +22,7 @@ var _spin_pause := 0.0
 var _drag_px := 0.0
 var _tiles := {}
 var _info: VBoxContainer
-var _anim_row: HBoxContainer
+var _anim_row: HFlowContainer
 var _tab_btns := {}
 var _content: VBoxContainer
 var _scroll: ScrollContainer
@@ -185,15 +186,16 @@ func _build_stage() -> Control:
 	rim.name = "PlinthRim"
 	_vp.add_child(rim)
 	_turntable = Node3D.new()
-	_turntable.rotation.y = 0.5
+	_turntable.rotation.y = START_TURN
 	_vp.add_child(_turntable)
 	_cam = Camera3D.new()
 	_cam.fov = 32.0
 	_cam.current = true
 	_vp.add_child(_cam)
-	_anim_row = HBoxContainer.new()
-	_anim_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_anim_row.add_theme_constant_override("separation", 8)
+	_anim_row = HFlowContainer.new()   # the shape-shifter's extra button wraps onto a second line on narrow screens
+	_anim_row.alignment = FlowContainer.ALIGNMENT_CENTER
+	_anim_row.add_theme_constant_override("h_separation", 8)
+	_anim_row.add_theme_constant_override("v_separation", 6)
 	col.add_child(_anim_row)
 	return col
 
@@ -266,7 +268,8 @@ func _select(id: String) -> void:
 	beast = false
 	for k in _tiles:
 		(_tiles[k] as Button).set_pressed_no_signal(k == id)
-		(_tiles[k] as Button).modulate = Color.WHITE if k == id else Color(0.7, 0.67, 0.64)
+	_turntable.rotation.y = START_TURN
+	_spin_pause = IDLE_SPIN_DELAY
 	_rebuild_model()
 	_rebuild_anim_row()
 	_rebuild_info()
@@ -307,8 +310,8 @@ func _rebuild_info() -> void:
 	names.add_child(Menus._fit(UIK.label(L.t(d["title"]), "", 19, UIK.col("text", Color(0.95, 0.9, 0.82)))))
 	var stat_names := {"str": "Strength", "agi": "Agility", "int": "Intellect"}
 	names.add_child(Menus._fit(UIK.label("%s · %s · %s · %s" % [L.t(d.get("tag", "")), L.t(d["role"]), L.t(stat_names[d["primary"]]), Menus.difficulty_name(int(d.get("difficulty", 1)))],
-		"SmallLabel", 16, UIK.col("dim", Color(0.75, 0.7, 0.62)))))
-	names.add_child(Menus._dmg_label(hero_id, 16, true))
+		"SmallLabel", 17, UIK.col("dim", Color(0.75, 0.7, 0.62)))))
+	names.add_child(Menus._dmg_label(hero_id, 17, true))
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	_info.add_child(tabs)
@@ -363,17 +366,12 @@ static func _range_text(a: Array) -> String:
 
 func _fill_skills() -> void:
 	var d: Dictionary = DB.HEROES[hero_id]
-	var ps := UIK.label(d["playstyle"], "", 17, UIK.col("text", Color(0.95, 0.9, 0.82)))
+	var ps := UIK.label(d["playstyle"], "", 19, UIK.col("text", Color(0.95, 0.9, 0.82)))
 	ps.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ps.custom_minimum_size = Vector2(200, 0)
 	_content.add_child(ps)
-	var skills: Array = d["skills"].duplicate()
-	var keys := ["Q", "W", "E", "R"]
-	if d.has("beast_skills"):
-		skills = [d["skills"][0], d["skills"][1], d["beast_skills"][0], d["beast_skills"][1], d["skills"][2], d["skills"][3]]
-		keys = ["Q", "W", "Q·" + L.t("beast"), "W·" + L.t("beast"), "E", "R"]
-	for i in skills.size():
-		var sid: String = skills[i]
+	for sk in Menus.hero_skills(hero_id):
+		var sid: String = sk[0]
 		var sd: Dictionary = DB.SKILLS[sid]
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
@@ -385,7 +383,10 @@ func _fill_skills() -> void:
 		tv.add_theme_constant_override("separation", 0)
 		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(tv)
-		tv.add_child(UIK.label("%s  %s" % [keys[i], L.t(sd["name"])], "", 19, UIK.col("gold", Color.GOLD)))
+		var sn := UIK.label(UIK.skill_title(sid, sk[1], sk[2]), "HeadLabel", 21, UIK.col("gold", Color.GOLD))
+		sn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sn.custom_minimum_size = Vector2(150, 0)
+		tv.add_child(sn)
 		var facts := []
 		var mana: Array = sd.get("mana", [])
 		if not mana.is_empty() and float(mana.max()) > 0.0:
@@ -397,11 +398,11 @@ func _fill_skills() -> void:
 		if (sd.get("cd", []) as Array).size() > 0:
 			facts.append(L.f("Cooldown %s s", [_range_text(sd["cd"])]))
 		facts.append(L.f("Ranks %d", [int(sd.get("max", 4))]))
-		var fl := UIK.label("   ".join(facts), "SmallLabel", 14, UIK.col("dim", Color(0.75, 0.7, 0.62)))
+		var fl := UIK.label("   ".join(facts), "SmallLabel", 16, UIK.col("dim", Color(0.75, 0.7, 0.62)))
 		fl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		fl.custom_minimum_size = Vector2(150, 0)
 		tv.add_child(fl)
-		var dl := UIK.label(L.t(sd["desc"]), "SmallLabel", 16, UIK.col("text", Color(0.9, 0.86, 0.8)))
+		var dl := UIK.label(L.t(sd["desc"]), "SmallLabel", 18, UIK.col("text", Color(0.9, 0.86, 0.8)))
 		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		dl.custom_minimum_size = Vector2(150, 0)
 		tv.add_child(dl)
@@ -436,7 +437,7 @@ func _skin_card(s: Dictionary, eq: String) -> Control:
 	var b := Button.new()
 	b.name = "Skin_" + sid
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 92)
+	b.custom_minimum_size = Vector2(0, 104)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.1, 0.08, 0.07, 0.9).lerp(rc, 0.12)
@@ -468,10 +469,15 @@ func _skin_card(s: Dictionary, eq: String) -> Control:
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(tv)
-	tv.add_child(Menus._fit(Menus._outlined(UIK.label(L.t(s["name"]), "", 18, UIK.col("text", Color(0.95, 0.9, 0.82))), 4)))
-	tv.add_child(Menus._fit(UIK.label(L.t(Skins.rarity_name(s["rarity"])), "SmallLabel", 15, rc)))
+	var nm := UIK.label(L.t(s["name"]), "", 18, UIK.col("text", Color(0.95, 0.9, 0.82)))
+	nm.add_theme_constant_override("outline_size", 4)
+	nm.add_theme_constant_override("line_spacing", -2)
+	nm.custom_minimum_size = Vector2(60, 0)
+	nm.resized.connect(func(): UIK.fit_words(nm, nm.size.x, 2, false))
+	tv.add_child(nm)
+	tv.add_child(Menus._fit(UIK.label(L.t(Skins.rarity_name(s["rarity"])), "SmallLabel", 16, rc)))
 	var status := L.t("Equipped") if sid == eq else (L.t("Owned") if Skins.owned(hero_id, sid) else L.t("Locked"))
-	tv.add_child(Menus._fit(UIK.label(status, "SmallLabel", 14, UIK.col("gold", Color.GOLD) if sid == eq else UIK.col("dim", Color(0.75, 0.7, 0.62)))))
+	tv.add_child(Menus._fit(UIK.label(status, "SmallLabel", 16, UIK.col("gold", Color.GOLD) if sid == eq else UIK.col("dim", Color(0.75, 0.7, 0.62)))))
 	b.pressed.connect(func():
 		Audio.play("click")
 		skin_id = sid
