@@ -52,7 +52,7 @@ const SKINS := {
 	"gravekeeper": [
 		{"id": "ashen", "name": "Ashen Keeper", "rarity": "uncommon", "unlock": "free", "sat": 0.3, "accent": Color("ff9a4a")},
 		{"id": "bloodmoon", "name": "Bloodmoon", "rarity": "mythical", "unlock": "free", "hue": 180.0, "accent": Color("ff3a4a"), "glow": 1.5},
-		{"id": "lich", "name": "Lich King", "rarity": "legendary", "unlock": "store", "hue": 60.0, "val": 0.8, "accent": Color("6fa8ff"), "glow": 2.5},
+		{"id": "lich", "name": "Bone King", "rarity": "legendary", "unlock": "store", "hue": 60.0, "val": 0.8, "accent": Color("6fa8ff"), "glow": 2.5},
 	],
 	"stoneshaper": [
 		{"id": "jade", "name": "Jadeshaper", "rarity": "uncommon", "unlock": "free", "hue": -100.0, "accent": Color("6cff7a")},

@@ -1,6 +1,6 @@
 extends Node
 ## Emberpit flow + touch tests (QA). Instantiates the real main scene and injects multi-touch events.
-##   xvfb-run -a -s "-screen 0 2400x1080x24" godot --rendering-driver opengl3 --path /home/claude/emberpit --resolution 2400x1080 res://tests/test_flows.tscn
+##   xvfb-run -a -s "-screen 0 2400x1080x24" godot --rendering-driver opengl3 --path . --resolution 2400x1080 res://tests/test_flows.tscn
 ## (headless drops injected touch events, so this needs a display)
 ## Exit code 0 = all pass.
 

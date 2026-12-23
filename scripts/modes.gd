@@ -29,8 +29,10 @@ const UNLOCKS := {
 const TIER_ORDER := ["normal", "hard", "extreme"]
 ## hp / dmg: enemy multipliers; gold / xp: reward multipliers; elite: elite chance multiplier, elite_from: first wave
 ## with elites; score: score multiplier. Hard is the tuning the game has been balanced at so far.
+## ramp: what hp and dmg have grown to by wave 20 (from wave 5 on), so Normal is gentle while you learn and still bites
+## at the end.
 const TIERS := {
-	"normal": {"name": "Normal", "hp": 0.72, "dmg": 0.72, "gold": 1.15, "xp": 1.15, "lives": 3, "elite": 0.6, "elite_from": 4, "score": 0.6,
+	"normal": {"name": "Normal", "hp": 0.72, "dmg": 0.72, "ramp": 1.32, "gold": 1.15, "xp": 1.15, "lives": 3, "elite": 0.6, "elite_from": 4, "score": 0.6,
 		"desc": "Gentler waves and more gold. Learn the heroes and the bosses.", "color": Color(0.55, 0.9, 0.5)},
 	"hard": {"name": "Hard", "hp": 1.0, "dmg": 1.0, "gold": 1.0, "xp": 1.0, "lives": 3, "elite": 1.0, "elite_from": 4, "score": 1.0,
 		"desc": "The Pit as it was built: shop well, dig into the barrel stacks, kill the buffers first.", "color": Color(1.0, 0.75, 0.3)},
@@ -113,7 +115,7 @@ static func config(mode: String, tier := "hard", extra := {}) -> Dictionary:
 	if not TIERS.has(tier) or mode == "training":
 		tier = "hard" if mode != "training" else "normal"
 	var t: Dictionary = TIERS[tier]
-	var c := {"mode": mode, "tier": tier, "hp": t["hp"], "dmg": t["dmg"], "gold": t["gold"], "xp": t["xp"], "lives": t["lives"],
+	var c := {"mode": mode, "tier": tier, "hp": t["hp"], "dmg": t["dmg"], "ramp": t.get("ramp", 1.0), "gold": t["gold"], "xp": t["xp"], "lives": t["lives"],
 		"elite": t["elite"], "elite_from": t["elite_from"], "bonus_gold": 0, "hero_dmg": 1.0, "hero_taken": 1.0, "enemy_speed": 1.0,
 		"hero_speed": 1.0, "extra": 0.0, "endless": mode == "endless", "counts": mode in ["classic", "random", "endless", "daily", "delve"],
 		"seed": 0, "mod": "", "map": "pit"}

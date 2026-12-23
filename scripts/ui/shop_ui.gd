@@ -256,13 +256,14 @@ func _tile(icon_id: String, title: String, sz: Vector2, icon_px: float) -> Butto
 	hb.add_child(ic)
 	var tv := VBoxContainer.new()
 	tv.alignment = BoxContainer.ALIGNMENT_CENTER
-	tv.add_theme_constant_override("separation", 0)
+	var low := sz.y < 90.0      # the short tiles pack their three lines tighter to stay off the frame
+	tv.add_theme_constant_override("separation", -3 if low else 0)
 	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_child(tv)
 	var nm := UIK.label(title, "", 18, Color(1, 0.95, 0.88))
 	nm.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	nm.add_theme_constant_override("line_spacing", 0)
+	nm.add_theme_constant_override("line_spacing", -4 if low else 0)
 	tv.add_child(nm)
 	UIK.fit_words(nm, sz.x - icon_px - 24.0, 2)
 	var row := HBoxContainer.new()
@@ -456,8 +457,8 @@ func _fill() -> void:
 	var ranks := 0
 	for k in run.hero.train:
 		ranks += int(run.hero.train[k])
-	extra.text = "  " + L.f("Tomes: +%d %s   Training ranks: %d   Lives: %d", [int(run.hero.bonus[run.hero.data["primary"]]),
-		L.t(run.hero.data["primary"].to_upper()), ranks, run.lives])
+	extra.text = "  " + L.f("Tomes: +%d %s   Training ranks: %d   Lives: %s", [int(run.hero.bonus[run.hero.data["primary"]]),
+		L.t(run.hero.data["primary"].to_upper()), ranks, run.lives_text()])
 	inv_row.add_child(extra)
 	# details
 	buy_alt_btn.visible = false

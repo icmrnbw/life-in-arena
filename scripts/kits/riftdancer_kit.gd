@@ -93,7 +93,7 @@ func can_cast(slot: int) -> bool:
 	if slot == 1:
 		return _marked().size() > 0
 	if slot == 3:
-		return run.nearest_enemy(hero.pos, DB.SKILLS["rift_cascade"]["range"]) != null
+		return run.nearest_in_sight(hero.pos, DB.SKILLS["rift_cascade"]["range"]) != null
 	return true
 
 
@@ -113,7 +113,7 @@ func smart_aim(slot: int) -> Dictionary:
 			var d: Vector3 = run._flat(c["pos"] - hero.pos)
 			if d.length() > 0.3:
 				return {"dir": d.normalized(), "point": c["pos"]}
-		var n := run.nearest_enemy(hero.pos, 10.0)
+		var n := run.nearest_in_sight(hero.pos, 10.0)
 		if n:
 			var d2 := run._flat(n.pos - hero.pos).normalized()
 			return {"dir": d2, "point": n.pos}
@@ -148,13 +148,7 @@ func cast(slot: int, aim: Dictionary) -> bool:
 func _cast_slip(aim: Dictionary) -> bool:
 	var d := aim_dir(aim)
 	var from := hero.pos
-	var to := run.resolve_pos(hero, from + d * DB.SKILLS["slip"]["range"], from)
-	# don't dash through pillars: stop at the first pillar contact
-	for i in range(1, 14):
-		var p := from + (to - from) * (i / 13.0)
-		if run.arena.solid_at(p, hero.radius):
-			to = from + (to - from) * ((i - 1) / 13.0)
-			break
+	var to := dash_end(d, DB.SKILLS["slip"]["range"])
 	dash = {"from": from, "to": to, "t": 0.0, "dur": 0.16, "hit": {}}
 	hero.invuln_t = maxf(hero.invuln_t, 0.22)
 	hero.face(d)
@@ -248,7 +242,7 @@ func _cast_cascade() -> bool:
 	var rng_r: float = DB.SKILLS["rift_cascade"]["range"]
 	var cands := []
 	for e in run.enemies:
-		if e.alive and not e.untargetable and run._flat(e.pos - hero.pos).length() <= rng_r:
+		if e.alive and not e.untargetable and run._flat(e.pos - hero.pos).length() <= rng_r and run.in_sight(hero.pos, e.pos):
 			cands.append(e)
 	if cands.is_empty():
 		return false
@@ -260,14 +254,8 @@ func _cast_cascade() -> bool:
 			return am < bm
 		return run._flat(a.pos - hp_ref).length() < run._flat(b.pos - hp_ref).length())
 	cascade_queue = []
-	var i := 0
-	while cascade_queue.size() < n and cands.size() > 0:
+	for i in mini(n, cands.size() * 3):      # round after round, at most three strikes on the same foe
 		cascade_queue.append(cands[i % cands.size()])
-		i += 1
-		if i >= cands.size() and cands.size() < 3:
-			break
-		if i >= n:
-			break
 	cascade_t = 0.0
 	cascade_full_flow = flow >= 99.0
 	hero.invuln_t = maxf(hero.invuln_t, 0.15 * cascade_queue.size() + 0.3)
@@ -357,7 +345,7 @@ func bot_wants(slot: int) -> bool:
 		0:
 			if slip_charges <= 0:
 				return false
-			var n := run.nearest_enemy(hero.pos, 7.0)
+			var n := run.nearest_in_sight(hero.pos, 7.0)
 			if n == null:
 				return false
 			return slip_charges >= 2 or run.count_enemies(hero.pos, 7.0) >= 3 or n.is_boss
@@ -372,9 +360,9 @@ func bot_wants(slot: int) -> bool:
 		2:
 			if decoy != null and decoy.alive:
 				return hero.hp < hero.max_hp * 0.35 and run.count_enemies(hero.pos, 4.0) >= 3 and run.count_enemies(decoy.pos, 3.0) < 2
-			return run.count_enemies(hero.pos, 6.0) >= 5 or (hero.hp < hero.max_hp * 0.5 and run.count_enemies(hero.pos, 5.0) >= 2) or (run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 6.0) != null and run.nearest_enemy(hero.pos, 6.0).is_boss)
+			return run.count_enemies(hero.pos, 6.0) >= 5 or (hero.hp < hero.max_hp * 0.5 and run.count_enemies(hero.pos, 5.0) >= 2) or (run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 6.0) != null and run.nearest_in_sight(hero.pos, 6.0).is_boss)
 		3:
-			if run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 12.0) != null:
+			if run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 12.0) != null:
 				return true
 			return run.count_enemies(hero.pos, 12.0) >= 5
 	return false

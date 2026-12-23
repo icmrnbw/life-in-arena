@@ -1,7 +1,7 @@
 extends HeroKit
 ## Frostweaver: Chill stacks (max 5, each slows 8%). Five Chill freezes a foe solid for 1.6 s (bosses far less);
 ## a frozen foe is Brittle: it loses BRITTLE armor, so any physical hit (hers, an ally's, an item's) lands ~50% harder.
-## Ice Shard, Frost Nova, Shatter, Blizzard. All her damage is magic.
+## Ice Shard, Frost Nova, Shatter, Whiteout. All her damage is magic.
 
 const ICE := Color(0.6, 0.9, 1.0)
 const DEEP := Color(0.35, 0.6, 1.0)
@@ -75,7 +75,7 @@ func smart_aim(slot: int) -> Dictionary:
 			var c := run.best_cluster(hero.pos, 11.0, 1.6)
 			if not c.is_empty():
 				return {"dir": run._flat(c["pos"] - hero.pos).normalized(), "point": c["pos"]}
-			var n := run.nearest_enemy(hero.pos, 11.0)
+			var n := run.nearest_in_sight(hero.pos, 11.0)
 			if n:
 				return {"dir": run._flat(n.pos - hero.pos).normalized(), "point": n.pos}
 		2:
@@ -194,7 +194,7 @@ func tick(dt: float) -> void:
 			storm["tick"] = 1.0
 			var dps := 50.0 + 40.0 * rank(3) + 1.0 * hero.int_v
 			for e in run.enemies_in_radius(storm["pos"], storm["r"]):
-				hit(e, dps, "Blizzard", 1)
+				hit(e, dps, "Whiteout", 1)
 		if storm["t"] <= 0.0:
 			run.fx_stop(storm["fx"])
 			storm = {}

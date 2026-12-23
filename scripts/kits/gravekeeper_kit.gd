@@ -255,7 +255,7 @@ func hud_meter() -> Dictionary:
 func bot_wants(slot: int) -> bool:
 	match slot:
 		0:
-			return not blocked(0) and run.nearest_enemy(hero.pos, 14.0) != null
+			return not blocked(0) and run.nearest_in_sight(hero.pos, 14.0) != null
 		1:
 			var a := smart_aim(1)
 			if not a.has("point") or run._flat(a["point"] - (hero.pos + hero.facing * 3.0)).length() < 0.01:
@@ -265,5 +265,5 @@ func bot_wants(slot: int) -> bool:
 			var c := run.best_cluster(hero.pos, 10.0, 3.5)
 			return not c.is_empty() and (int(c["count"]) >= 3 or run.boss_units.size() > 0)
 		3:
-			return graves_near(hero.pos, 14.0).size() >= 5 or (run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 12.0) != null)
+			return graves_near(hero.pos, 14.0).size() >= 5 or (run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 12.0) != null)
 	return false

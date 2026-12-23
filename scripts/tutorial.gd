@@ -211,8 +211,9 @@ func tick(dt: float) -> void:
 		"move":
 			if _flat_dist(h.pos, MOVE_SPOT) < 1.8:
 				_complete()
-		"learn":
-			if _rank_sum() > _ranks0:
+		"learn", "level":
+			# no point left: the player learned something before being asked to
+			if _rank_sum() > _ranks0 or h.skill_points <= 0:
 				_complete()
 		"cast":
 			if _cast_seen:
@@ -226,9 +227,6 @@ func tick(dt: float) -> void:
 					text_label.text = L.t("Nice! Tap Close when you're done shopping.")
 		"fight", "hold", "captain":
 			if not spawned.is_empty() and _alive_spawned() == 0:
-				_complete()
-		"level":
-			if _rank_sum() > _ranks0 or h.skill_points <= 0:
 				_complete()
 		"nook":
 			# dug in: barrels on both sides of the hero

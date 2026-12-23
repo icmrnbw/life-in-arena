@@ -147,6 +147,7 @@ uniform vec3 occ_a = vec3(0.0);
 uniform vec3 occ_b = vec3(0.0);
 uniform float occ_r = 2.1;
 uniform float occ_on = 0.0;
+uniform vec2 occ_y = vec2(0.2, 0.8);   // stone lower than this stays solid
 varying vec3 wp;
 varying vec3 wn;
 """ + DELVE_FN + """
@@ -170,7 +171,7 @@ void fragment() {
 		vec3 ab = occ_b - occ_a;
 		float t = clamp(dot(wp - occ_a, ab) / max(dot(ab, ab), 0.001), 0.0, 1.0);
 		float d = length(wp - (occ_a + ab * t));
-		occ_k = (1.0 - smoothstep(occ_r * 0.55, occ_r, d)) * (1.0 - smoothstep(0.9, 0.97, t)) * smoothstep(0.2, 0.8, wp.y);
+		occ_k = (1.0 - smoothstep(occ_r * 0.55, occ_r, d)) * (1.0 - smoothstep(0.9, 0.97, t)) * smoothstep(occ_y.x, occ_y.y, wp.y);
 		if (occ_k * 0.88 > bayer4(FRAGCOORD.xy)) { discard; }
 	}
 	float n = tri_noise(0.18);

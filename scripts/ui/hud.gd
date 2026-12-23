@@ -774,7 +774,7 @@ func show_toast(text: String, color: Color) -> void:
 		var old := toast_box.get_child(0)
 		toast_box.remove_child(old)
 		old.queue_free()
-	var l := UIK.label(text, "", 24, color)
+	var l := UIK.label(text, "", 24, UIK.readable(color))
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_constant_override("outline_size", 8)
 	l.add_theme_color_override("font_outline_color", Color(0.04, 0.02, 0.01))
@@ -859,7 +859,7 @@ func _process(delta: float) -> void:
 	if run.gold != _last_gold:
 		_last_gold = run.gold
 		gold_label.text = str(run.gold)
-	lives_label.text = "∞" if run.mode in ["practice", "training"] else str(maxi(0, run.lives))
+	lives_label.text = run.lives_text()
 	var ph := run.phase
 	var left := ""
 	if ph == "prep":
@@ -890,7 +890,8 @@ func _process(delta: float) -> void:
 				bits.append(L.f("Streak %d", [run.delve.streak]))
 			left = "  ·  ".join(bits)
 		elif ph == "wave" or ph == "clear":
-			left = L.f("%d left", [run.enemies.size() + run.spawn_queue.size()])
+			var foes := run.enemies.size() + run.spawn_queue.size()
+			left = L.f("%d left", [foes]) if foes > 0 else ""
 		elif ph == "duel" or ph == "duel_end":
 			left = L.f("%d s", [maxi(0, int(ceil(Duel.TIME_LIMIT - run.duel.t)))])
 	if run.delve and run.delve.blessing_name() != "":

@@ -69,7 +69,7 @@ func _pay(slot: int) -> void:
 func smart_aim(slot: int) -> Dictionary:
 	match slot:
 		0:
-			var n := run.nearest_enemy(hero.pos, 6.0)
+			var n := run.nearest_in_sight(hero.pos, 6.0)
 			if n:
 				return {"dir": run._flat(n.pos - hero.pos).normalized(), "point": n.pos}
 		1:
@@ -78,7 +78,7 @@ func smart_aim(slot: int) -> Dictionary:
 				var d: Vector3 = run._flat(c["pos"] - hero.pos)
 				if d.length() > 0.3:
 					return {"dir": d.normalized(), "point": c["pos"]}
-			var n2 := run.nearest_enemy(hero.pos, 10.0)
+			var n2 := run.nearest_in_sight(hero.pos, 10.0)
 			if n2:
 				return {"dir": run._flat(n2.pos - hero.pos).normalized(), "point": n2.pos}
 		2:
@@ -119,8 +119,7 @@ func _cleave(aim: Dictionary) -> bool:
 func _rush(aim: Dictionary) -> bool:
 	var d := aim_dir(aim)
 	var from := hero.pos
-	var to := run.resolve_pos(hero, from + d * DB.SKILLS["blood_rush"]["range"], from)
-	to = stop_at_pillars(from, to)
+	var to := dash_end(d, DB.SKILLS["blood_rush"]["range"])
 	rush = {"from": from, "to": to, "t": 0.0, "dur": 0.24, "hit": {}}
 	hero.invuln_t = maxf(hero.invuln_t, 0.28)
 	hero.face(d)
@@ -246,11 +245,11 @@ func bot_wants(slot: int) -> bool:
 		0:
 			return run.count_enemies(hero.pos, 3.5) >= 1 and hp > 0.12
 		1:
-			var n := run.nearest_enemy(hero.pos, 8.0)
+			var n := run.nearest_in_sight(hero.pos, 8.0)
 			return n != null and hp > 0.25 and (run.count_enemies(hero.pos, 8.0) >= 3 or n.is_boss)
 		2:
 			var c := run.best_cluster(hero.pos, 9.0, 3.5)
 			return not c.is_empty() and (int(c["count"]) >= 3 or run.boss_units.size() > 0) and hp > 0.2
 		3:
-			return hp < 0.35 and run.count_enemies(hero.pos, 6.0) >= 2 or (run.boss_units.size() > 0 and hp < 0.55 and run.nearest_enemy(hero.pos, 6.0) != null)
+			return hp < 0.35 and run.count_enemies(hero.pos, 6.0) >= 2 or (run.boss_units.size() > 0 and hp < 0.55 and run.nearest_in_sight(hero.pos, 6.0) != null)
 	return false

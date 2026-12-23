@@ -1,6 +1,6 @@
 class_name BarrelField
 extends Node3D
-## Barrel stacks and powder kegs in the arena (Maps.stacks() / Maps.kegs()), laid out like Life in Arena.
+## Barrel stacks and powder kegs in the arena (Maps.stacks() / Maps.kegs()).
 ## A stack is a solid block of barrels on a square grid filling a corner of the arena. Smash your way in to dig a
 ## corridor and fight from the end of it: foes follow the corridor single file, so only the front one reaches you.
 ## Foes path over the same grid (A*): a sealed corridor costs them a barrel to break, so they smash in; wide foes
@@ -26,9 +26,13 @@ var run: Run
 var stacks: Array = []
 var kegs: Array = []
 var all: Array = []
+var _loose: Array = []    # kegs standing on their own
+var _boxes: Array = []    # per stack: [low corner, high corner] of the ground its barrels can stick out to
+var _strip := 1e9         # no stack reaches closer than this to the middle on both axes
 var ver := 0              # bumps whenever a barrel breaks or the field resets (path caches key on it)
 
 var _grid: Array = []     # N * N: Barrel or null
+var _near := PackedInt32Array()   # N * N: intact barrels at most two cells away; 0 = nothing to bump into here
 var _astar: AStarGrid2D   # regular foes, the hero side
 var _astar_w: AStarGrid2D # wide foes
 var _paths := {}          # unit instance id -> {cells, i, t, ver, goal}
@@ -43,6 +47,7 @@ func setup(r: Run) -> void:
 	run = r
 	name = "Barrels"
 	_grid.resize(N * N)
+	_near.resize(N * N)
 	for si in Maps.stacks().size():
 		var d: Dictionary = Maps.stacks()[si]
 		var st := {"sx": int(d["sx"]), "sz": int(d["sz"]), "t": float(d["t"]), "cells": [], "lane": []}
@@ -65,6 +70,12 @@ func setup(r: Run) -> void:
 	for b in all:
 		if b.keg:
 			kegs.append(b)
+	_loose = kegs.filter(func(k): return k.pen < 0)
+	for st in stacks:
+		var x := Vector2(minf(st["sx"] * st["t"], st["sx"] * 22.0), maxf(st["sx"] * st["t"], st["sx"] * 22.0))
+		var z := Vector2(minf(st["sz"] * st["t"], st["sz"] * 22.0), maxf(st["sz"] * st["t"], st["sz"] * 22.0))
+		_boxes.append([Vector2(x.x, z.x) - Vector2(1.2, 1.2), Vector2(x.y, z.y) + Vector2(1.2, 1.2)])
+		_strip = minf(_strip, st["t"] - 1.2)
 	_astar = _make_astar()
 	_astar_w = _make_astar()
 	_build_visuals()
@@ -131,10 +142,23 @@ func reset() -> void:
 		b.hp = DB.BARREL_HP
 		b.wob = 0.0
 		_set_cost(b)
+		_count(b)
 	ver += 1
 	_paths.clear()
 	_bump.clear()
 	_dirty = true
+
+
+## Keeps _near in step after `b` broke or came back.
+func _count(b: Barrel) -> void:
+	if b.alive == b.counted:
+		return
+	b.counted = b.alive
+	var by := 1 if b.alive else -1
+	var c := _cell2(b.slot)
+	for j in range(maxi(0, c.y - 2), mini(N, c.y + 3)):
+		for i in range(maxi(0, c.x - 2), mini(N, c.x + 3)):
+			_near[j * N + i] += by
 
 
 func _set_cost(b: Barrel) -> void:
@@ -205,27 +229,33 @@ func clear_line(a: Vector3, b: Vector3, r: float) -> bool:
 	if len < 0.01:
 		return true
 	var reach := r + DB.BARREL_R - 0.02
-	# only sample where the segment crosses a stack's box (or passes a loose keg)
+	# only sample where the segment crosses a stack's box (or passes a loose keg). The stacks fill the corners:
+	# a segment that stays in one of the two strips between them can't touch any
 	var t0 := 1.0
 	var t1 := 0.0
-	for st in stacks:
-		var lo := Vector2(minf(st["sx"] * st["t"], st["sx"] * 22.0), minf(st["sz"] * st["t"], st["sz"] * 22.0)) - Vector2(1.2, 1.2)
-		var hi := Vector2(maxf(st["sx"] * st["t"], st["sx"] * 22.0), maxf(st["sz"] * st["t"], st["sz"] * 22.0)) + Vector2(1.2, 1.2)
-		var span := _clip(Vector2(a.x, a.z), Vector2(ab.x, ab.z), lo, hi)
-		if span.x <= span.y:
-			t0 = minf(t0, span.x)
-			t1 = maxf(t1, span.y)
-	for k in kegs:
-		if k.alive and k.pen < 0 and _flat(k.pos - b).length() > 0.9:
-			var tk := clampf(_flat(k.pos - a).dot(ab) / (len * len), 0.0, 1.0)
-			if _flat(a + ab * tk - k.pos).length() < reach:
-				return false
+	if not ((absf(a.x) < _strip and absf(b.x) < _strip) or (absf(a.z) < _strip and absf(b.z) < _strip)):
+		for box in _boxes:
+			var span := _clip(Vector2(a.x, a.z), Vector2(ab.x, ab.z), box[0], box[1])
+			if span.x <= span.y:
+				t0 = minf(t0, span.x)
+				t1 = maxf(t1, span.y)
+	for k: Barrel in _loose:
+		if not k.alive:
+			continue
+		var kx := k.pos.x - a.x
+		var kz := k.pos.z - a.z
+		var tk := clampf((kx * ab.x + kz * ab.z) / (len * len), 0.0, 1.0)
+		if absf(ab.x * tk - kx) < reach and absf(ab.z * tk - kz) < reach and _flat(a + ab * tk - k.pos).length() < reach \
+				and _flat(k.pos - b).length() > 0.9:
+			return false
 	if t0 > t1:
 		return true
 	var steps := maxi(1, ceili((t1 - t0) * len / 0.35))
 	for s in steps + 1:
 		var q := a + ab * lerpf(t0, t1, float(s) / steps)
 		var c := cell_of(q)
+		if _in_grid(c) and _near[c.y * N + c.x] == 0:
+			continue
 		for dj in range(-1, 2):
 			for di in range(-1, 2):
 				var br := barrel_at(c + Vector2i(di, dj))
@@ -290,6 +320,8 @@ func resolve(u: Unit, p: Vector3) -> Vector3:
 	var c := cell_of(p)
 	var ur := u.radius + (WIDE_PAD if u.team == 1 and u.radius > WIDE_R else 0.0)
 	var k := ceili((ur + DB.BARREL_R) / DB.BARREL_GRID)
+	if k <= 2 and _in_grid(c) and _near[c.y * N + c.x] == 0:
+		return p
 	for dj in range(-k, k + 1):
 		for di in range(-k, k + 1):
 			var b := barrel_at(c + Vector2i(di, dj))
@@ -384,6 +416,7 @@ func smash(b: Barrel, _src: Unit = null, fuse := DB.KEG_FUSE) -> void:
 	b.hp = 0.0
 	ver += 1
 	_set_cost(b)
+	_count(b)
 	_dirty = true
 	if run.hero.focus == b:
 		run.hero.focus = null
@@ -408,6 +441,7 @@ func drop(b: Barrel) -> void:
 	b.lit = false
 	ver += 1
 	_set_cost(b)
+	_count(b)
 	_dirty = true
 	if run.hero.focus == b:
 		run.hero.focus = null

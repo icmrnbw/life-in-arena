@@ -128,6 +128,7 @@ static func _mat(td: Dictionary) -> ShaderMaterial:
 	# big square flagstones and wall blocks, not the arena's small bricks
 	m.set_shader_parameter("brick_w", 1.6)
 	m.set_shader_parameter("brick_h", 1.25)
+	m.set_shader_parameter("occ_y", Vector2(LEDGE_H * 1.4, LEDGE_H * 1.4 + 0.5))   # the low ledges hide nothing: no holes in them
 	return m
 
 

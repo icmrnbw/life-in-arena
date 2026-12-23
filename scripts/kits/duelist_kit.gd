@@ -43,7 +43,7 @@ func can_cast(slot: int) -> bool:
 func smart_aim(slot: int) -> Dictionary:
 	match slot:
 		1:
-			var t := run.nearest_enemy(hero.pos, 7.0)
+			var t := run.nearest_in_sight(hero.pos, 7.0)
 			for e in exposed:
 				if is_exposed(e) and e.alive and run._flat(e.pos - hero.pos).length() < 7.0:
 					t = e
@@ -54,7 +54,7 @@ func smart_aim(slot: int) -> Dictionary:
 			var c := run.best_cluster(hero.pos, 3.6, 2.0)
 			if not c.is_empty():
 				return {"dir": run._flat(c["pos"] - hero.pos).normalized(), "point": c["pos"]}
-			var n := run.nearest_enemy(hero.pos, 6.0)
+			var n := run.nearest_in_sight(hero.pos, 6.0)
 			if n:
 				return {"dir": run._flat(n.pos - hero.pos).normalized(), "point": n.pos}
 	return {"point": hero.pos + hero.facing * 3.0, "dir": hero.facing}
@@ -68,7 +68,7 @@ func cast(slot: int, aim: Dictionary) -> bool:
 		1:
 			var d := aim_dir(aim)
 			hero.face(d)
-			var to := stop_at_pillars(hero.pos, run.resolve_pos(hero, hero.pos + d * DB.SKILLS["lunge"]["range"], hero.pos))
+			var to := dash_end(d, DB.SKILLS["lunge"]["range"])
 			lunge = {"from": hero.pos, "to": to, "t": 0.0, "dur": 0.2, "hit": {}, "refund": false}
 			run.fx("slip_trail", {"from": hero.pos, "to": to, "color": STEEL})
 			return true
@@ -229,10 +229,10 @@ func bot_wants(slot: int) -> bool:
 					return true
 			return run.count_enemies(hero.pos, 2.6) >= 3
 		1:
-			var n := run.nearest_enemy(hero.pos, 6.0)
+			var n := run.nearest_in_sight(hero.pos, 6.0)
 			return n != null and (is_exposed(n) or run.count_enemies(hero.pos, 6.0) >= 2)
 		2:
-			return run.count_enemies(hero.pos, 3.6) >= 2 or run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 3.6) != null
+			return run.count_enemies(hero.pos, 3.6) >= 2 or run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 3.6) != null
 		3:
-			return run.count_enemies(hero.pos, 4.0) >= 5 or (run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 4.0) != null)
+			return run.count_enemies(hero.pos, 4.0) >= 5 or (run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 4.0) != null)
 	return false

@@ -65,7 +65,7 @@ func smart_aim(slot: int) -> Dictionary:
 			var c := run.best_cluster(hero.pos, 10.0, 1.6)
 			if not c.is_empty():
 				return {"dir": run._flat(c["pos"] - hero.pos).normalized(), "point": c["pos"]}
-			var n := run.nearest_enemy(hero.pos, 11.0)
+			var n := run.nearest_in_sight(hero.pos, 11.0)
 			if n:
 				return {"dir": run._flat(n.pos - hero.pos).normalized(), "point": n.pos}
 		2:
@@ -86,8 +86,7 @@ func cast(slot: int, aim: Dictionary) -> bool:
 		0:
 			var d := aim_dir(aim)
 			hero.face(d)
-			var to := run.resolve_pos(hero, hero.pos + d * DB.SKILLS["hurl_spear"]["range"], hero.pos)
-			to = stop_at_pillars(hero.pos, to)
+			var to := dash_end(d, DB.SKILLS["hurl_spear"]["range"])
 			_throw(hero.pos, to, true, false)
 			hero.set_state("attack", true)
 			_sync_reach()

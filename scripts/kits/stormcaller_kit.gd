@@ -62,7 +62,7 @@ func _first_target(d: Vector3) -> Unit:
 
 
 func can_cast(slot: int) -> bool:
-	if slot == 0 and run.nearest_enemy(hero.pos, DB.SKILLS["chain_lightning"]["range"]) == null:
+	if slot == 0 and run.nearest_in_sight(hero.pos, DB.SKILLS["chain_lightning"]["range"]) == null:
 		run.toast("No foe in reach", BOLT)
 		return false
 	return step.is_empty()
@@ -74,7 +74,7 @@ func smart_aim(slot: int) -> Dictionary:
 			var c := run.best_cluster(hero.pos, 9.0 if slot == 0 else 12.0, 3.0)
 			if not c.is_empty():
 				return {"dir": run._flat(c["pos"] - hero.pos).normalized(), "point": c["pos"]}
-			var n := run.nearest_enemy(hero.pos, 12.0)
+			var n := run.nearest_in_sight(hero.pos, 12.0)
 			if n:
 				return {"dir": run._flat(n.pos - hero.pos).normalized(), "point": n.pos}
 		2:
@@ -82,7 +82,7 @@ func smart_aim(slot: int) -> Dictionary:
 			if not c2.is_empty():
 				return {"point": c2["pos"]}
 			# no pack: step away from the nearest foe
-			var n2 := run.nearest_enemy(hero.pos, 6.0)
+			var n2 := run.nearest_in_sight(hero.pos, 6.0)
 			if n2:
 				return {"point": hero.pos + run._flat(hero.pos - n2.pos).normalized() * 6.0}
 	return {"point": hero.pos + hero.facing * 5.0, "dir": hero.facing}
@@ -94,7 +94,7 @@ func cast(slot: int, aim: Dictionary) -> bool:
 			var d := aim_dir(aim)
 			var t := _first_target(d)
 			if t == null:
-				t = run.nearest_enemy(hero.pos, DB.SKILLS["chain_lightning"]["range"])
+				t = run.nearest_in_sight(hero.pos, DB.SKILLS["chain_lightning"]["range"])
 			if t == null:
 				return false
 			hero.face(t.pos - hero.pos)
@@ -116,7 +116,10 @@ func cast(slot: int, aim: Dictionary) -> bool:
 				"fx": run.fx("buff_aura", {"pos": p + Vector3(0, 1.0, 0), "radius": 0.9, "color": BOLT})})
 			return true
 		2:
-			var p2 := clamp_point(aim.get("point", hero.pos + hero.facing * 5.0), DB.SKILLS["storm_step"]["range"])
+			var off := run._flat(aim.get("point", hero.pos + hero.facing * 5.0) - hero.pos)
+			var p2 := clamp_point(hero.pos + off, DB.SKILLS["storm_step"]["range"])
+			if run.delve and run.delve.active:      # lightning jumps pillars, not the rock between two rooms
+				p2 = dash_end(off.normalized(), minf(off.length(), DB.SKILLS["storm_step"]["range"]))
 			step = {"from": hero.pos, "to": p2, "t": 0.0, "dur": 0.15}
 			run.fx("teleport", {"pos": hero.pos, "color": BOLT, "snd": ""})
 			return true
@@ -169,7 +172,7 @@ func basic_attack(target: Unit, dmg: float, crit: bool) -> bool:
 	run.damage(target, dmg, hero, "Spark", "magic", {"attack": true, "crit": crit, "color": BOLT})
 	on_attack_hit(target)
 	# the spark jumps once more
-	var n := run.nearest_enemy(target.pos, JUMP_R)
+	var n := run.nearest_in_sight(target.pos, JUMP_R)
 	if n == target:
 		n = null
 		for e in run.enemies_in_radius(target.pos, JUMP_R):
@@ -250,12 +253,12 @@ func hud_meter() -> Dictionary:
 func bot_wants(slot: int) -> bool:
 	match slot:
 		0:
-			return run.nearest_enemy(hero.pos, 9.0) != null and (run.count_enemies(hero.pos, 12.0) >= 2 or run.boss_units.size() > 0)
+			return run.nearest_in_sight(hero.pos, 9.0) != null and (run.count_enemies(hero.pos, 12.0) >= 2 or run.boss_units.size() > 0)
 		1:
 			var c := run.best_cluster(hero.pos, 12.0, 3.0)
 			return not c.is_empty() and int(c["count"]) >= 3
 		2:
 			return run.count_enemies(hero.pos, 2.5) >= 3 or (hero.hp < hero.max_hp * 0.4 and run.count_enemies(hero.pos, 3.0) >= 1)
 		3:
-			return run.count_enemies(hero.pos, 11.0) >= 6 or (run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 11.0) != null)
+			return run.count_enemies(hero.pos, 11.0) >= 6 or (run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 11.0) != null)
 	return false

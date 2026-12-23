@@ -19,7 +19,7 @@ extends Node3D
 ##   shop, no heal) or go back to camp.
 ##
 ## A depth is fought at run.wave = 2 * depth (Run.wave_step is 2), so enemy stats, the shop, Training upgrades and
-## captains scale exactly as in Classic. Its foes are the two waves' worth (2d-1 and 2d) times SHARE, with rewards
+## captains scale as in Classic, plus a bit per depth past DEEP_FROM. Its foes are the two waves' worth (2d-1 and 2d) times SHARE, with rewards
 ## raised to match. Walls are a grid of CELL squares: resolve() keeps units out of them, waypoint() paths round them
 ## (AStarGrid2D), blocks_shot() stops projectiles. The whole level sits at z < 30 (the camp is z > 30).
 
@@ -30,6 +30,10 @@ const ORIGIN := Vector3(-80.0, 0, -170.0)   # world corner of cell (0, 0); the g
 const DEPTHS := 10
 const SHARE := 0.6               # share of the two waves' foes that is placed in a depth
 const REWARD := 1.0 / SHARE      # gold / xp per foe, so a depth pays like two Classic waves
+const DEEP_FROM := 3             # below this depth foes outgrow Survival's: the hero brings relics and streak levels
+const DEEP_HP := 0.04            # ... health per depth
+const DEEP_DMG := 0.07           # ... damage per depth
+const PACK_FROM := 4             # from this depth on a pack counts at least as many heads as the depth
 const AGGRO_R := 11.0            # a dormant pack wakes when the hero is this close with a clear line of sight
 const AGGRO_NEAR := 5.0          # ... or this close through anything
 const BOSSES := {6: "pit_brute", 12: "matron", 20: "hollow_choir"}   # by run.wave (depth 3, 6, 10)
@@ -105,6 +109,11 @@ func setup(r: Run) -> void:
 	name = "Delve"
 	var img := Image.create(W, H, false, Image.FORMAT_L8)
 	lit_tex = ImageTexture.create_from_image(img)
+
+
+## How much tougher than in Survival a foe is on this depth.
+func deep(per_depth: float) -> float:
+	return 1.0 + per_depth * float(maxi(0, depth - DEEP_FROM))
 
 
 static func depth_of(w: int) -> int:
@@ -183,6 +192,33 @@ func lantern_r() -> float:
 ## A projectile at p hits a wall.
 func blocks_shot(p: Vector3) -> bool:
 	return active and is_solid(cell_of(p))
+
+
+## Rock within r (at most a cell) of p.
+func solid_at(p: Vector3, r: float) -> bool:
+	var c := cell_of(p)
+	var q := Vector2(p.x, p.z)
+	for dj in range(-1, 2):
+		for di in range(-1, 2):
+			var cc := c + Vector2i(di, dj)
+			if is_solid(cc):
+				var lo := Vector2(ORIGIN.x + cc.x * CELL, ORIGIN.z + cc.y * CELL)
+				if q.distance_to(q.clamp(lo, lo + Vector2(CELL, CELL))) < r:
+					return true
+	return false
+
+
+## Where a dash of `reach` along d ends: short steps slide along the rock and never jump over it, and the end stays
+## in plain sight of the start.
+func dash_end(u: Unit, d: Vector3, reach: float) -> Vector3:
+	var end := u.pos
+	var n := ceili(reach / minf(0.4, u.radius * 0.8))
+	for i in n:
+		var p := resolve(u, end + d * (reach / n))
+		if not los(u.pos, p):
+			break
+		end = p
+	return end
 
 
 ## Clear straight line between two points (cells sampled every half cell).
@@ -720,12 +756,14 @@ func _place_packs() -> void:
 			spots.append(rm)
 	if spots.is_empty():
 		spots.append(_lair())
-	var per := maxi(3, ceili(float(units.size()) / spots.size()))
+	var per := maxi(3 if depth < PACK_FROM else depth, ceili(float(units.size()) / spots.size()))
+	var pack_n := ceili(float(units.size()) / per)
 	var ui := 0
 	var spot_i := 0
 	var cap_kind: String = DB.wave_info(maxi(1, wave - 1)).get("captain", "")
 	while ui < units.size():
-		var rm: Dictionary = spots[spot_i % spots.size()]
+		# fewer packs than spots: spread them over the whole depth
+		var rm: Dictionary = spots[(spot_i * maxi(spots.size(), pack_n) / pack_n) % spots.size()]
 		spot_i += 1
 		var cells := _room_cells(rm["rect"], 1)
 		if cells.is_empty():
@@ -1047,9 +1085,10 @@ func _open_lair() -> void:
 		var spots := [far + Vector3(-4, 0, 0), far + Vector3(4, 0, 0)] if bk == "matron" else [far]
 		for i in spots.size():
 			var e := run.spawn_enemy(bk, resolve(null, spots[i]), home)
-			# deeper bosses are a little tougher than at home
-			e.max_hp *= 1.0 + 0.04 * maxi(0, wave - home)
+			# a boss met below its home wave has grown to match the depth
+			e.max_hp *= DB.hp_mult(wave) / DB.hp_mult(home)
 			e.hp = e.max_hp
+			e.atk_dmg *= DB.dmg_mult(wave) / DB.dmg_mult(home)
 			if i == 1:
 				e.set_tint(Color(0.75, 0.85, 1.25))
 				e.twin_index = 1
@@ -1253,6 +1292,11 @@ func _vault_tick(h: Hero) -> void:
 			if r.grow(-1).has_point(cell_of(h.pos)):
 				_seal_vault()
 		"sealed":
+			if not r.has_point(cell_of(h.pos)):
+				# blinked out through the bars: the depth can't end while the vault is shut, so the seal takes the hero back
+				run.fx("teleport", {"pos": h.pos})
+				h.pos = _open_in(r, h.pos)
+				run.fx("teleport", {"pos": h.pos})
 			if _vault_foes():
 				vault["wait"] = VAULT_BREATH
 				return
@@ -1279,6 +1323,18 @@ func _log(ev: String) -> void:
 	lg.append("d%d %s" % [depth, ev])
 	run.set_meta("delve_log", lg)
 	Game.crumb("delve " + ev)
+
+
+## The open cell of a room nearest to p.
+func _open_in(r: Rect2i, p: Vector3) -> Vector3:
+	var best := cell_pos(_center(r))
+	var bd := 1e9
+	for c in _room_cells(r):
+		var d := cell_pos(c).distance_squared_to(p)
+		if d < bd:
+			bd = d
+			best = cell_pos(c)
+	return best
 
 
 func _seal_vault() -> void:

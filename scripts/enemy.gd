@@ -114,7 +114,7 @@ func shown_name() -> String:
 ## Turns this enemy into the wave's captain (see DB.CAPTAIN_NAMES).
 func make_captain() -> void:
 	captain = true
-	max_hp = DB.captain_hp(wave) * (0.75 if kind == "hexcaster" else (0.6 if support else 1.0)) * run.hp_scale
+	max_hp = DB.captain_hp(wave) * (0.75 if kind == "hexcaster" else (0.6 if support else 1.0)) * run.foe_hp_scale(wave)
 	hp = max_hp
 	atk_dmg *= DB.CAPTAIN_DMG_MULT
 	armor += 2.0
@@ -216,9 +216,7 @@ func tick(dt: float) -> void:
 		if not burrowed:
 			set_state("idle")
 		return
-	if stun_t > 0.0:
-		return
-	if run.forced_motion(self, dt):
+	if run.forced_motion(self, dt) or stun_t > 0.0:      # a stunned body still flies
 		return
 	retarget_t -= dt
 	if retarget_t <= 0.0 or target == null or not target.alive or (taunt_t > 0.0 and target != taunt_target):
@@ -350,7 +348,7 @@ func _bash_hit() -> void:
 			if u.alive:
 				u.stun_t = maxf(u.stun_t, 0.7)
 			if u == run.hero and kind == "shieldbearer":
-				run.hint_once("bash", "Shield bash! Shieldbearers stun every third swing.")
+				run.hint_once("bash", "Shield bash! It stuns: when a pale circle appears, step out of it.")
 
 
 func _ai_ranged(dt: float) -> void:

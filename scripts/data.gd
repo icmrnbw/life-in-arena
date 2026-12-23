@@ -23,7 +23,7 @@ const HEROES := {
 		"dmg": 24.0, "range": 2.3, "atk_time": 1.4, "speed": 5.0, "armor": 3.0, "ranged": false,
 		"skills": ["ember_totem", "ash_wall", "tether_pull", "foundry_heart"],
 		"skill_order": [0, 2, 0, 1, 0, 3, 2, 0, 1, 2, 3, 1, 2, 1, 3],
-		"build": ["iron_knuckles", "vigor_charm", "hide_vest", "bulwark_plate", "focus_pendant", "runners_boots", "wayfarer_treads", "stout_belt", "wardens_aegis", "swift_gloves", "iron_knuckles", "emberbrand", "vigor_charm", "iron_knuckles", "bloodthirst_fang", "sage_circlet", "focus_pendant", "hivecore_sigil"],
+		"build": ["iron_knuckles", "vigor_charm", "hide_vest", "bulwark_plate", "focus_pendant", "runners_boots", "wayfarer_treads", "stout_belt", "wardens_aegis", "swift_gloves", "emberbrand", "sage_circlet", "vigor_charm", "runewood_staff", "vigor_charm", "iron_knuckles", "bloodthirst_fang", "null_shard", "voidglass_focus"],
 	},
 	"riftdancer": {
 		"name": "Riftdancer", "title": "The Momentum Fighter", "role": "Combo / mobility", "tag": "Momentum", "difficulty": 3, "dmg_type": "mixed",
@@ -33,7 +33,7 @@ const HEROES := {
 		"dmg": 18.0, "range": 2.1, "atk_time": 1.25, "speed": 6.0, "armor": 3.0, "ranged": false,
 		"skills": ["slip", "shatter_mark", "afterimage", "rift_cascade"],
 		"skill_order": [0, 1, 0, 2, 1, 3, 0, 1, 0, 1, 3, 2, 2, 2, 3],
-		"build": ["iron_knuckles", "vigor_charm", "bloodthirst_fang", "brawlers_wraps", "iron_knuckles", "cleaving_axe", "runners_boots", "focus_pendant", "wayfarer_treads", "hide_vest", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "sage_circlet", "focus_pendant", "hivecore_sigil"],
+		"build": ["iron_knuckles", "vigor_charm", "bloodthirst_fang", "brawlers_wraps", "iron_knuckles", "cleaving_axe", "runners_boots", "focus_pendant", "wayfarer_treads", "hide_vest", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "iron_knuckles", "swift_gloves", "emberbrand", "sage_circlet", "hivecore_sigil"],
 	},
 	"hivemother": {
 		"name": "Hivemother", "title": "The Commander", "role": "Swarm management", "tag": "Summons", "difficulty": 2, "dmg_type": "phys",
@@ -43,7 +43,7 @@ const HEROES := {
 		"dmg": 14.0, "range": 9.0, "atk_time": 1.5, "speed": 5.0, "armor": 2.0, "ranged": true,
 		"skills": ["brood", "rally_pheromone", "volatile_sacrifice", "queens_carapace"],
 		"skill_order": [0, 2, 0, 1, 0, 3, 0, 2, 2, 2, 3, 1, 1, 1, 3],
-		"build": ["focus_pendant", "vigor_charm", "sage_circlet", "hivecore_sigil", "hide_vest", "bulwark_plate", "runners_boots", "focus_pendant", "wayfarer_treads", "stout_belt", "wardens_aegis", "iron_knuckles", "vigor_charm", "bloodthirst_fang"],
+		"build": ["focus_pendant", "vigor_charm", "sage_circlet", "hivecore_sigil", "hide_vest", "bulwark_plate", "runners_boots", "focus_pendant", "wayfarer_treads", "stout_belt", "wardens_aegis", "sage_circlet", "vigor_charm", "runewood_staff", "vigor_charm", "focus_pendant", "soulthirst_chalice", "null_shard", "voidglass_focus"],
 	},
 	"sanguine": {
 		"name": "Sanguine", "title": "The Blood Pact", "role": "Risk / sustain", "tag": "Blood", "difficulty": 2, "dmg_type": "phys", "no_mana": true,
@@ -52,7 +52,7 @@ const HEROES := {
 		"dmg": 22.0, "range": 2.2, "atk_time": 1.3, "speed": 5.2, "armor": 2.0, "ranged": false,
 		"skills": ["crimson_cleave", "blood_rush", "hemorrhage", "undying_pact"],
 		"skill_order": [0, 1, 0, 2, 0, 3, 0, 2, 1, 2, 3, 2, 1, 1, 3],
-		"build": ["iron_knuckles", "vigor_charm", "bloodthirst_fang", "hide_vest", "vigor_charm", "bulwark_plate", "swift_gloves", "vigor_charm", "berserkers_torc", "runners_boots", "stout_belt", "wardens_aegis", "focus_pendant", "wayfarer_treads", "vigor_charm", "iron_knuckles", "bloodthirst_fang"],
+		"build": ["iron_knuckles", "vigor_charm", "bloodthirst_fang", "hide_vest", "vigor_charm", "bulwark_plate", "swift_gloves", "vigor_charm", "berserkers_torc", "runners_boots", "stout_belt", "wardens_aegis", "focus_pendant", "wayfarer_treads", "vigor_charm", "iron_knuckles", "bloodthirst_fang", "brawlers_wraps", "cleaving_axe"],
 		"bot": {"crowd": 5, "retreat": 0.22, "orbit": 0.3},
 	},
 	"snarewright": {
@@ -62,18 +62,18 @@ const HEROES := {
 		"dmg": 17.0, "range": 8.0, "atk_time": 1.35, "speed": 5.4, "armor": 3.0, "ranged": true,
 		"skills": ["snare_trap", "blast_charge", "tripwire", "killing_field"],
 		"skill_order": [0, 1, 0, 2, 0, 3, 1, 0, 1, 1, 3, 2, 2, 2, 3],
-		"build": ["fletchers_quiver", "swift_gloves", "vigor_charm", "splinter_quiver", "runners_boots", "bloodthirst_fang", "hide_vest", "focus_pendant", "wayfarer_treads", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "iron_knuckles", "sage_circlet", "focus_pendant", "hivecore_sigil"],
+		"build": ["fletchers_quiver", "swift_gloves", "vigor_charm", "splinter_quiver", "runners_boots", "iron_knuckles", "bloodthirst_fang", "hide_vest", "focus_pendant", "wayfarer_treads", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "sage_circlet", "vigor_charm", "runewood_staff", "sundering_pick", "armorbreaker"],
 		"bot": {"ranged": true, "keep": 7.0, "retreat": 0.5, "orbit": 0.4},
 	},
 	"twinhide": {
 		"name": "Twinhide", "title": "The Two-Souled", "role": "Shapeshifter", "tag": "Forms", "difficulty": 3, "dmg_type": "mixed",
-		"playstyle": "Two heroes in one: a spirit caster at range and a beast up close, each with its own Q and W. Shift right after a skill to get its twin ready at once.",
+		"playstyle": "Two heroes in one: a spirit caster at range and a beast up close, each with two skills of its own. Shift right after a skill to get its twin ready at once.",
 		"primary": "agi", "str": 20.0, "agi": 20.0, "int": 20.0, "str_g": 2.3, "agi_g": 2.3, "int_g": 2.2,
 		"dmg": 16.0, "range": 8.0, "atk_time": 1.45, "speed": 5.2, "armor": 2.0, "ranged": true,
 		"skills": ["spirit_lance", "moonwell", "shift", "twin_fury"],
 		"beast_skills": ["rend", "pounce"],
 		"skill_order": [0, 2, 1, 0, 2, 3, 0, 1, 0, 1, 3, 1, 2, 2, 3],
-		"build": ["fletchers_quiver", "hide_vest", "vigor_charm", "skirmisher_cloak", "runners_boots", "bloodthirst_fang", "hide_vest", "focus_pendant", "wayfarer_treads", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "iron_knuckles", "sage_circlet", "focus_pendant", "hivecore_sigil"],
+		"build": ["fletchers_quiver", "hide_vest", "vigor_charm", "skirmisher_cloak", "runners_boots", "iron_knuckles", "bloodthirst_fang", "focus_pendant", "wayfarer_treads", "hide_vest", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "sage_circlet", "vigor_charm", "runewood_staff", "focus_pendant", "hivecore_sigil"],
 		"bot": {"ranged": true, "keep": 7.0, "retreat": 0.4, "orbit": 0.4},
 	},
 	"gravekeeper": {
@@ -83,27 +83,27 @@ const HEROES := {
 		"dmg": 15.0, "range": 8.5, "atk_time": 1.6, "speed": 5.0, "armor": 2.0, "ranged": true,
 		"skills": ["raise_dead", "corpse_blast", "grave_chill", "open_graves"],
 		"skill_order": [0, 2, 0, 1, 0, 3, 0, 1, 1, 1, 3, 2, 2, 2, 3],
-		"build": ["focus_pendant", "vigor_charm", "sage_circlet", "hivecore_sigil", "hide_vest", "bulwark_plate", "runners_boots", "focus_pendant", "wayfarer_treads", "stout_belt", "wardens_aegis", "iron_knuckles", "vigor_charm", "bloodthirst_fang"],
+		"build": ["focus_pendant", "vigor_charm", "sage_circlet", "hivecore_sigil", "hide_vest", "bulwark_plate", "runners_boots", "focus_pendant", "wayfarer_treads", "stout_belt", "wardens_aegis", "sage_circlet", "vigor_charm", "runewood_staff", "vigor_charm", "focus_pendant", "soulthirst_chalice", "null_shard", "voidglass_focus"],
 		"bot": {"ranged": true, "keep": 7.5, "retreat": 0.45, "orbit": 0.35},
 	},
 	"stoneshaper": {
 		"name": "Stoneshaper", "title": "The Mountain's Hand", "role": "Terrain / control", "tag": "Impact", "difficulty": 2, "dmg_type": "phys",
 		"playstyle": "Uses the arena as a weapon: shove foes into pillars, walls and each other. A body that hits something takes heavy damage and is stunned. Skin of stone: takes 20% less damage.",
 		"primary": "str", "str": 26.0, "agi": 12.0, "int": 15.0, "str_g": 3.1, "agi_g": 1.3, "int_g": 1.6,
-		"dmg": 28.0, "range": 2.3, "atk_time": 1.4, "speed": 4.8, "armor": 4.0, "ranged": false,
+		"dmg": 30.0, "range": 2.3, "atk_time": 1.35, "speed": 4.9, "armor": 4.0, "ranged": false,
 		"skills": ["rock_shove", "stone_ridge", "quake", "avalanche"],
 		"skill_order": [0, 2, 0, 1, 0, 3, 2, 0, 2, 1, 3, 2, 1, 1, 3],
-		"build": ["iron_knuckles", "vigor_charm", "hide_vest", "bulwark_plate", "focus_pendant", "runners_boots", "wayfarer_treads", "stout_belt", "wardens_aegis", "stout_belt", "iron_knuckles", "skullcrusher", "vigor_charm", "iron_knuckles", "bloodthirst_fang", "sage_circlet", "focus_pendant", "hivecore_sigil"],
+		"build": ["iron_knuckles", "vigor_charm", "hide_vest", "bulwark_plate", "focus_pendant", "runners_boots", "wayfarer_treads", "stout_belt", "wardens_aegis", "stout_belt", "skullcrusher", "vigor_charm", "iron_knuckles", "bloodthirst_fang", "sundering_pick", "iron_knuckles", "armorbreaker", "sage_circlet", "runewood_staff"],
 		"bot": {"crowd": 6, "orbit": 0.2},
 	},
 	"gunsmith": {
 		"name": "Gunsmith", "title": "The Deadshot", "role": "Long range", "tag": "Ammo", "difficulty": 2, "dmg_type": "phys",
 		"playstyle": "Longest reach in the Pit, but eight shots to a magazine. Reload on an empty chamber for incendiary rounds, and keep the pack at mortar range.",
-		"primary": "agi", "str": 21.0, "agi": 25.0, "int": 14.0, "str_g": 2.3, "agi_g": 3.1, "int_g": 1.4,
-		"dmg": 20.0, "range": 10.5, "atk_time": 0.9, "speed": 5.2, "armor": 3.0, "ranged": true,
+		"primary": "agi", "str": 23.0, "agi": 25.0, "int": 14.0, "str_g": 2.5, "agi_g": 3.1, "int_g": 1.4,
+		"dmg": 20.0, "range": 10.5, "atk_time": 0.9, "speed": 5.2, "armor": 3.5, "ranged": true,
 		"skills": ["hot_reload", "scattershot", "mortar", "deadeye"],
 		"skill_order": [1, 0, 2, 1, 2, 3, 1, 2, 1, 2, 3, 0, 0, 0, 3],
-		"build": ["fletchers_quiver", "focus_pendant", "vigor_charm", "hawkeye_lens", "runners_boots", "bloodthirst_fang", "hide_vest", "focus_pendant", "wayfarer_treads", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "iron_knuckles", "sage_circlet", "focus_pendant", "hivecore_sigil"],
+		"build": ["fletchers_quiver", "focus_pendant", "vigor_charm", "hawkeye_lens", "runners_boots", "iron_knuckles", "bloodthirst_fang", "hide_vest", "focus_pendant", "wayfarer_treads", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "fletchers_quiver", "swift_gloves", "splinter_quiver", "sundering_pick", "armorbreaker"],
 		"bot": {"ranged": true, "keep": 8.5, "retreat": 0.5, "orbit": 0.45},
 	},
 	"sunspeaker": {
@@ -113,7 +113,7 @@ const HEROES := {
 		"dmg": 14.0, "range": 8.5, "atk_time": 1.55, "speed": 5.0, "armor": 2.5, "ranged": true,
 		"skills": ["sunbeam", "solar_flare", "sanctum", "dawn_lance"],
 		"skill_order": [0, 1, 0, 2, 0, 3, 0, 1, 1, 1, 3, 2, 2, 2, 3],
-		"build": ["focus_pendant", "vigor_charm", "sage_circlet", "hivecore_sigil", "hide_vest", "bulwark_plate", "runners_boots", "focus_pendant", "wayfarer_treads", "stout_belt", "wardens_aegis", "iron_knuckles", "vigor_charm", "bloodthirst_fang"],
+		"build": ["focus_pendant", "vigor_charm", "sage_circlet", "hivecore_sigil", "hide_vest", "bulwark_plate", "runners_boots", "focus_pendant", "wayfarer_treads", "stout_belt", "wardens_aegis", "sage_circlet", "vigor_charm", "runewood_staff", "vigor_charm", "focus_pendant", "soulthirst_chalice", "null_shard", "voidglass_focus"],
 		"bot": {"ranged": true, "keep": 8.0, "retreat": 0.5, "orbit": 0.1},
 	},
 	# --- 0.6 roster: 4 physical, 4 magic ---
@@ -124,7 +124,7 @@ const HEROES := {
 		"dmg": 19.0, "range": 2.2, "atk_time": 1.2, "speed": 5.6, "armor": 3.0, "ranged": false,
 		"skills": ["riposte", "lunge", "feint", "blade_dance"],
 		"skill_order": [0, 1, 0, 2, 0, 3, 0, 1, 1, 1, 3, 2, 2, 2, 3],
-		"build": ["iron_knuckles", "vigor_charm", "bloodthirst_fang", "brawlers_wraps", "iron_knuckles", "cleaving_axe", "runners_boots", "hide_vest", "wayfarer_treads", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "focus_pendant", "skullcrusher", "sage_circlet", "hivecore_sigil"],
+		"build": ["iron_knuckles", "vigor_charm", "bloodthirst_fang", "brawlers_wraps", "iron_knuckles", "cleaving_axe", "runners_boots", "hide_vest", "focus_pendant", "wayfarer_treads", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "iron_knuckles", "sundering_pick", "armorbreaker", "stout_belt", "skullcrusher"],
 		"bot": {"crowd": 5, "orbit": 0.4, "retreat": 0.3},
 	},
 	"vanguard": {
@@ -134,17 +134,17 @@ const HEROES := {
 		"dmg": 24.0, "range": 2.3, "atk_time": 1.5, "speed": 4.8, "armor": 5.0, "ranged": false,
 		"skills": ["shield_bash", "war_cry", "iron_will", "juggernaut"],
 		"skill_order": [0, 1, 0, 2, 0, 3, 0, 2, 2, 2, 3, 1, 1, 1, 3],
-		"build": ["iron_knuckles", "vigor_charm", "hide_vest", "bulwark_plate", "runners_boots", "stout_belt", "wayfarer_treads", "wardens_aegis", "cleaving_axe", "vigor_charm", "iron_knuckles", "skullcrusher", "bloodthirst_fang", "berserkers_torc", "stout_belt"],
+		"build": ["iron_knuckles", "vigor_charm", "hide_vest", "bulwark_plate", "runners_boots", "focus_pendant", "wayfarer_treads", "stout_belt", "wardens_aegis", "brawlers_wraps", "cleaving_axe", "vigor_charm", "iron_knuckles", "bloodthirst_fang", "stout_belt", "iron_knuckles", "skullcrusher", "swift_gloves", "berserkers_torc"],
 		"bot": {"crowd": 6, "retreat": 0.3, "orbit": 0.2},
 	},
 	"nightblade": {
 		"name": "Nightblade", "title": "The Unseen", "role": "Assassin", "tag": "Stealth", "difficulty": 3, "dmg_type": "phys",
-		"playstyle": "Strike from behind: hits on a foe's back deal 60% more and heal her for 12% of the damage. Step through shadows to a foe's back, vanish so the pack swarms an empty spot, and mark a victim for death.",
+		"playstyle": "Strike from behind: hits on a foe's back deal 60% more, heal her for 12% of the damage, and a kill readies the next Shadowstep. Vanish so the pack swarms an empty spot, and mark a victim for death.",
 		"primary": "agi", "str": 20.0, "agi": 26.0, "int": 14.0, "str_g": 2.1, "agi_g": 3.2, "int_g": 1.4,
 		"dmg": 24.0, "range": 2.0, "atk_time": 1.15, "speed": 5.8, "armor": 3.0, "ranged": false,
 		"skills": ["shadowstep", "fan_of_knives", "vanish", "death_mark"],
 		"skill_order": [0, 1, 0, 2, 0, 3, 0, 1, 1, 1, 3, 2, 2, 2, 3],
-		"build": ["iron_knuckles", "swift_gloves", "bloodthirst_fang", "brawlers_wraps", "vigor_charm", "cleaving_axe", "runners_boots", "hide_vest", "wayfarer_treads", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "iron_knuckles", "skullcrusher", "focus_pendant", "hivecore_sigil"],
+		"build": ["iron_knuckles", "vigor_charm", "bloodthirst_fang", "brawlers_wraps", "iron_knuckles", "cleaving_axe", "runners_boots", "focus_pendant", "wayfarer_treads", "hide_vest", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "iron_knuckles", "sundering_pick", "armorbreaker", "swift_gloves", "emberbrand"],
 		"bot": {"crowd": 3, "retreat": 0.4, "orbit": 0.6},
 	},
 	"skyspear": {
@@ -154,7 +154,7 @@ const HEROES := {
 		"dmg": 22.0, "range": 2.8, "atk_time": 1.3, "speed": 5.3, "armor": 3.0, "ranged": false,
 		"skills": ["hurl_spear", "recall", "vault", "skyfall"],
 		"skill_order": [0, 1, 0, 2, 0, 3, 0, 1, 1, 1, 3, 2, 2, 2, 3],
-		"build": ["iron_knuckles", "vigor_charm", "bloodthirst_fang", "brawlers_wraps", "runners_boots", "cleaving_axe", "hide_vest", "wayfarer_treads", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "iron_knuckles", "skullcrusher", "focus_pendant", "sage_circlet", "hivecore_sigil"],
+		"build": ["iron_knuckles", "vigor_charm", "bloodthirst_fang", "brawlers_wraps", "runners_boots", "iron_knuckles", "cleaving_axe", "hide_vest", "focus_pendant", "wayfarer_treads", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "iron_knuckles", "sundering_pick", "armorbreaker", "sage_circlet", "hivecore_sigil"],
 		"bot": {"crowd": 5, "orbit": 0.35},
 	},
 	"frostweaver": {
@@ -164,7 +164,7 @@ const HEROES := {
 		"dmg": 14.0, "range": 8.5, "atk_time": 1.5, "speed": 5.0, "armor": 2.0, "ranged": true,
 		"skills": ["ice_shard", "frost_nova", "shatter", "blizzard"],
 		"skill_order": [0, 1, 0, 2, 0, 3, 0, 2, 2, 2, 3, 1, 1, 1, 3],
-		"build": ["focus_pendant", "vigor_charm", "sage_circlet", "hivecore_sigil", "hide_vest", "bulwark_plate", "runners_boots", "focus_pendant", "wayfarer_treads", "stout_belt", "wardens_aegis", "iron_knuckles", "vigor_charm", "bloodthirst_fang"],
+		"build": ["focus_pendant", "vigor_charm", "sage_circlet", "hivecore_sigil", "hide_vest", "bulwark_plate", "runners_boots", "focus_pendant", "wayfarer_treads", "sage_circlet", "vigor_charm", "runewood_staff", "stout_belt", "wardens_aegis", "vigor_charm", "focus_pendant", "soulthirst_chalice", "null_shard", "voidglass_focus"],
 		"bot": {"ranged": true, "keep": 7.5, "retreat": 0.5, "orbit": 0.4},
 	},
 	"stormcaller": {
@@ -174,7 +174,7 @@ const HEROES := {
 		"dmg": 13.0, "range": 8.0, "atk_time": 1.4, "speed": 5.1, "armor": 2.0, "ranged": true,
 		"skills": ["chain_lightning", "ball_lightning", "storm_step", "thunderstorm"],
 		"skill_order": [0, 1, 0, 2, 0, 3, 0, 1, 1, 1, 3, 2, 2, 2, 3],
-		"build": ["focus_pendant", "vigor_charm", "sage_circlet", "hivecore_sigil", "hide_vest", "bulwark_plate", "runners_boots", "focus_pendant", "wayfarer_treads", "stout_belt", "wardens_aegis", "iron_knuckles", "vigor_charm", "bloodthirst_fang"],
+		"build": ["focus_pendant", "vigor_charm", "sage_circlet", "hivecore_sigil", "hide_vest", "bulwark_plate", "runners_boots", "focus_pendant", "wayfarer_treads", "sage_circlet", "vigor_charm", "runewood_staff", "stout_belt", "wardens_aegis", "vigor_charm", "focus_pendant", "soulthirst_chalice", "null_shard", "voidglass_focus"],
 		"bot": {"ranged": true, "keep": 7.5, "retreat": 0.5, "orbit": 0.45},
 	},
 	"alchemist": {
@@ -184,7 +184,7 @@ const HEROES := {
 		"dmg": 15.0, "range": 7.5, "atk_time": 1.5, "speed": 5.0, "armor": 3.0, "ranged": true,
 		"skills": ["acid_flask", "gilded_bomb", "elixir", "golden_touch"],
 		"skill_order": [0, 1, 0, 2, 0, 3, 1, 0, 1, 1, 3, 2, 2, 2, 3],
-		"build": ["focus_pendant", "vigor_charm", "hide_vest", "sage_circlet", "bulwark_plate", "runners_boots", "hivecore_sigil", "wayfarer_treads", "stout_belt", "wardens_aegis", "focus_pendant", "iron_knuckles", "vigor_charm", "bloodthirst_fang"],
+		"build": ["focus_pendant", "vigor_charm", "sage_circlet", "hivecore_sigil", "hide_vest", "bulwark_plate", "runners_boots", "focus_pendant", "wayfarer_treads", "stout_belt", "wardens_aegis", "sage_circlet", "vigor_charm", "runewood_staff", "vigor_charm", "focus_pendant", "soulthirst_chalice", "null_shard", "voidglass_focus"],
 		"bot": {"ranged": true, "keep": 7.0, "retreat": 0.5, "orbit": 0.4},
 	},
 	"chronomancer": {
@@ -194,7 +194,7 @@ const HEROES := {
 		"dmg": 13.0, "range": 8.5, "atk_time": 1.5, "speed": 5.1, "armor": 2.0, "ranged": true,
 		"skills": ["time_bolt", "stasis_field", "rewind", "time_stop"],
 		"skill_order": [0, 1, 0, 2, 0, 3, 0, 1, 1, 1, 3, 2, 2, 2, 3],
-		"build": ["focus_pendant", "vigor_charm", "sage_circlet", "hivecore_sigil", "hide_vest", "bulwark_plate", "runners_boots", "focus_pendant", "wayfarer_treads", "stout_belt", "wardens_aegis", "iron_knuckles", "vigor_charm", "bloodthirst_fang"],
+		"build": ["focus_pendant", "vigor_charm", "sage_circlet", "hivecore_sigil", "hide_vest", "bulwark_plate", "runners_boots", "focus_pendant", "wayfarer_treads", "sage_circlet", "vigor_charm", "runewood_staff", "stout_belt", "wardens_aegis", "vigor_charm", "focus_pendant", "soulthirst_chalice", "null_shard", "voidglass_focus"],
 		"bot": {"ranged": true, "keep": 8.0, "retreat": 0.5, "orbit": 0.4},
 	},
 }
@@ -234,11 +234,11 @@ const SKILLS := {
 		"desc": "Leave a decoy that taunts nearby foes. Tap again to swap places with it."},
 	"rift_cascade": {"name": "Rift Cascade", "max": 3, "mana": [120, 140, 160], "cd": [55.0, 48.0, 40.0],
 		"aim": "self", "range": 13.0,
-		"desc": "Blink between up to 6 enemies (marked first), striking each. At full Flow the cooldown resets once."},
+		"desc": "Blink from foe to foe for 6/8/10 strikes, marked foes first, up to 3 on the same one. At full Flow the cooldown resets once."},
 	# --- Hivemother ---
 	"brood": {"name": "Brood", "max": 4, "mana": [45, 45, 50, 50], "cd": [4.0, 3.5, 3.0, 2.5],
 		"aim": "self", "range": 0.0,
-		"desc": "Hatch 2 broodlings that follow and fight for you. Brood cap 4/6/8/10."},
+		"desc": "Hatch 2 broodlings that follow and fight for you, 3 from rank 3. Brood cap 4/6/8/10."},
 	"rally_pheromone": {"name": "Rally Pheromone", "max": 4, "mana": [40, 40, 45, 45], "cd": [10.0, 9.0, 8.0, 7.0],
 		"aim": "point", "range": 14.0, "radius": 3.0,
 		"desc": "Mark a rally point: the brood rushes there and attacks faster."},
@@ -279,7 +279,7 @@ const SKILLS := {
 	"spirit_lance": {"name": "Spirit Lance", "max": 4, "mana": [50, 55, 60, 65], "cd": [6.0, 5.5, 5.0, 4.5],
 		"aim": "direction", "range": 12.0, "width": 1.4,
 		"desc": "Spirit form. Hurl a lance of light that pierces every foe in a line."},
-	"moonwell": {"name": "Moonwell", "max": 4, "mana": [70, 75, 80, 85], "cd": [14.0, 13.0, 12.0, 11.0],
+	"moonwell": {"name": "Moonlit Spring", "max": 4, "mana": [70, 75, 80, 85], "cd": [14.0, 13.0, 12.0, 11.0],
 		"aim": "point", "range": 9.0, "radius": 3.0,
 		"desc": "Spirit form. Open a pool for 5 s that heals you while you stand in it and slows foes."},
 	"rend": {"name": "Rend", "max": 4, "mana": [35, 35, 40, 40], "cd": [4.0, 3.6, 3.2, 2.8],
@@ -308,13 +308,13 @@ const SKILLS := {
 		"aim": "self", "range": 14.0,
 		"desc": "Raise every grave nearby (up to 8/10/12) plus 3 more from the earth as empowered skeletons."},
 	# --- Stoneshaper ---
-	"rock_shove": {"name": "Rock Shove", "max": 4, "mana": [45, 50, 55, 60], "cd": [5.0, 4.6, 4.2, 3.8],
+	"rock_shove": {"name": "Rock Shove", "max": 4, "mana": [35, 40, 45, 50], "cd": [5.0, 4.6, 4.2, 3.8],
 		"aim": "direction", "range": 3.6, "width": 3.2,
 		"desc": "Shove everything in front of you. Foes that slam into a pillar, wall, ridge or another foe take impact damage and are stunned."},
-	"stone_ridge": {"name": "Stone Ridge", "max": 4, "mana": [70, 75, 80, 85], "cd": [13.0, 12.0, 11.0, 10.0],
+	"stone_ridge": {"name": "Stone Ridge", "max": 4, "mana": [45, 50, 55, 60], "cd": [13.0, 12.0, 11.0, 10.0],
 		"aim": "wall", "range": 9.0,
-		"desc": "Raise a rock ridge foes can't cross. Good to shove them into."},
-	"quake": {"name": "Quake", "max": 4, "mana": [60, 65, 70, 75], "cd": [9.0, 8.5, 8.0, 7.5],
+		"desc": "Raise a rock ridge that foes and their bolts can't cross. Good to shove them into."},
+	"quake": {"name": "Quake", "max": 4, "mana": [50, 55, 60, 65], "cd": [9.0, 8.5, 8.0, 7.5],
 		"aim": "self", "range": 4.5,
 		"desc": "Stomp: damage and slow around you and throw foes outward."},
 	"avalanche": {"name": "Avalanche", "max": 3, "mana": [120, 140, 160], "cd": [50.0, 44.0, 38.0],
@@ -342,7 +342,7 @@ const SKILLS := {
 		"desc": "Call down a burst of sunfire after a moment. Damage grows with Radiance."},
 	"sanctum": {"name": "Sanctum", "max": 4, "mana": [70, 70, 75, 75], "cd": [16.0, 15.0, 14.0, 13.0],
 		"aim": "self", "range": 0.0, "radius": 3.5,
-		"desc": "Consecrate the ground for 6 s: inside it you heal, gain Radiance twice as fast, and foes are slowed."},
+		"desc": "Throw foes back and consecrate the ground for 6 s: inside it you heal, take 30% less damage, gain Radiance twice as fast, and foes are slowed."},
 	"dawn_lance": {"name": "Dawn Lance", "max": 3, "mana": [140, 160, 180], "cd": [60.0, 52.0, 45.0],
 		"aim": "direction", "range": 26.0, "width": 3.0,
 		"desc": "Channel for 1.2 s, then fire a lance of dawn across the arena. Spends all Radiance for more damage."},
@@ -375,8 +375,8 @@ const SKILLS := {
 	# --- Nightblade ---
 	"shadowstep": {"name": "Shadowstep", "max": 4, "mana": [40, 40, 45, 45], "cd": [7.0, 6.0, 5.0, 4.0],
 		"aim": "direction", "range": 8.0, "width": 2.5,
-		"desc": "Step through the shadows to the back of the nearest foe in that direction and stab it there for a critical backstab."},
-	"fan_of_knives": {"name": "Fan of Knives", "max": 4, "mana": [50, 55, 60, 65], "cd": [8.0, 7.5, 7.0, 6.5],
+		"desc": "Step through the shadows to the back of the nearest foe in that direction: a critical backstab that stuns it for 0.7 s. A foe that dies to a backstab readies Shadowstep again."},
+	"fan_of_knives": {"name": "Ring of Knives", "max": 4, "mana": [50, 55, 60, 65], "cd": [8.0, 7.5, 7.0, 6.5],
 		"aim": "self", "range": 0.0, "radius": 4.0,
 		"desc": "Throw knives all around you: damage and a 35% slow for 2 s. Foes facing away take the backstab bonus."},
 	"vanish": {"name": "Vanish", "max": 4, "mana": [60, 60, 60, 60], "cd": [16.0, 14.0, 12.0, 10.0],
@@ -408,7 +408,7 @@ const SKILLS := {
 	"shatter": {"name": "Shatter", "max": 4, "mana": [55, 60, 65, 70], "cd": [8.0, 7.5, 7.0, 6.5],
 		"aim": "point", "range": 10.0, "radius": 4.0,
 		"desc": "Shatter the foes in an area: frozen foes take heavy damage and spray 2 Chill onto those around them; the others take 15% more per Chill stack."},
-	"blizzard": {"name": "Blizzard", "max": 3, "mana": [130, 150, 170], "cd": [60.0, 52.0, 45.0],
+	"blizzard": {"name": "Whiteout", "max": 3, "mana": [130, 150, 170], "cd": [60.0, 52.0, 45.0],
 		"aim": "point", "range": 12.0, "radius": 4.5,
 		"desc": "Call a blizzard for 6 s: foes inside take damage and gain 1 Chill every second, and are slowed 30%."},
 	# --- Stormcaller ---
@@ -457,9 +457,9 @@ const SKILLS := {
 ## (like a cleave that only melee swings carry). The shop marks them; a hero of the other kind gets just the stats.
 const ITEM_ORDER := ["iron_knuckles", "swift_gloves", "hide_vest", "vigor_charm", "focus_pendant", "runners_boots", "stout_belt", "sage_circlet",
 	"brawlers_wraps", "fletchers_quiver", "hooded_lantern", "oilskin_cloak",
-	"emberbrand", "bulwark_plate", "wayfarer_treads", "hivecore_sigil", "bloodthirst_fang", "wardens_aegis",
+	"emberbrand", "bulwark_plate", "wayfarer_treads", "hivecore_sigil", "runewood_staff", "bloodthirst_fang", "wardens_aegis",
 	"cleaving_axe", "skullcrusher", "berserkers_torc", "hawkeye_lens", "splinter_quiver", "skirmisher_cloak",
-	"sundering_pick", "null_shard", "spellward_mantle", "armorbreaker", "voidglass_focus",
+	"sundering_pick", "null_shard", "spellward_mantle", "armorbreaker", "voidglass_focus", "soulthirst_chalice",
 	"healing_draught", "mana_draught", "tome_of_might", "phoenix_feather"]
 
 const ITEMS := {
@@ -522,6 +522,13 @@ const ITEMS := {
 	"voidglass_focus": {"name": "Voidglass Focus", "kind": "advanced", "cost": 450, "from": ["null_shard", "focus_pendant"],
 		"stats": {"mana": 300.0, "mana_regen": 1.5, "cdr": 0.08, "mres_pen": 0.7},
 		"desc": "+300 mana, -8% cooldowns. Your magic ignores 70% of magic resist: Veilwraiths and Spellwarded foes too"},
+	# skill items: everything that isn't a weapon attack or another item's effect, summons included
+	"runewood_staff": {"name": "Runewood Staff", "kind": "advanced", "cost": 500, "from": ["sage_circlet", "vigor_charm"],
+		"stats": {"prime": 10.0, "hp": 150.0, "spell": 0.15},
+		"desc": "+10 to your main attribute, +150 HP. Your skills and summons deal 15% more damage"},
+	"soulthirst_chalice": {"name": "Soulthirst Chalice", "kind": "advanced", "cost": 450, "from": ["vigor_charm", "focus_pendant"],
+		"stats": {"hp": 250.0, "mana": 150.0, "mana_regen": 1.0, "spell_heal": 0.06},
+		"desc": "+250 HP, +150 mana. Your skills and summons heal you for 6% of the damage they deal"},
 	"healing_draught": {"name": "Healing Draught", "kind": "consumable", "cost": 90, "stack": 5, "active": "heal_potion", "active_cd": 1.0,
 		"desc": "Heal 400 HP over 8 s. Stacks to 5"},
 	"mana_draught": {"name": "Mana Draught", "kind": "consumable", "cost": 90, "stack": 5, "active": "mana_potion", "active_cd": 1.0,
@@ -532,7 +539,10 @@ const ITEMS := {
 		"desc": "+1 life (once per run, no slot)"},
 }
 
-## Training Grounds (the shop's Upgrades tab), like Life in Arena's stat shop: permanent stat ranks for gold, no slot.
+## Damage tags that belong to an item, not to a skill (the skill items above don't strengthen them).
+const ITEM_TAGS := ["Emberbrand Burn", "Bulwark Reflect", "Cleaving Axe", "Skullcrusher", "Splinter Quiver"]
+
+## Training Grounds (the shop's Upgrades tab): permanent stat ranks for gold, no slot.
 ## Ranks never run out ("max" caps the few that would break the game); each rank costs "step" more than the last,
 ## so late-game gold always has somewhere to go. "wave": the first wave whose camp offers it. "stats" per rank use
 ## the item stat keys (hero.recalc adds them like item stats).
@@ -672,7 +682,7 @@ const MATCHUPS := {
 	"chanter": {"weak": "phys"},
 }
 
-## Barrels, laid out like Life in Arena: big solid barrel stacks filling three corners of the arena. Smash your way
+## Barrels: big solid barrel stacks filling three corners of the arena. Smash your way
 ## in to dig a corridor (tap a barrel, or push into it) and fight from the end of it: foes can only follow you single
 ## file. Barrels sit on a square grid (BARREL_GRID apart), so a corridor one barrel wide (1.3 m of room) lets every hero and regular foes through
 ## but not wide ones (Shieldbearers, Bloaters), which have to smash it wider. Powder kegs are packed into the stacks.
@@ -742,7 +752,7 @@ const WAVES := {
 		"desc": "Every foe wears thicker plate and Drummers double their damage. Bring spells or armor-breakers."},
 	13: {"name": "Spellwarded", "captain": "shieldbearer", "rule": "spellward", "mods": {"shieldbearer": 1},
 		"desc": "They shrug off half of all magic damage. Bring weapons, not spells."},
-	14: {"name": "Hexstorm", "captain": "hexcaster", "rule": "warded", "mods": {"hexcaster": 3},
+	14: {"name": "Hexstorm", "captain": "hexcaster", "rule": "warded", "mods": {"hexcaster": 2},
 		"desc": "Hexcasters behind Warding elites. Kill the warders first."},
 	15: {"name": "The Hollow Choir", "captain": "", "rule": "", "mods": {}, "desc": "Boss. The beam sweeps the arena. Keep moving."},
 	16: {"name": "Frenzy", "captain": "veilwraith", "rule": "frenzy", "mods": {"gnawer": 3, "veilwraith": 2},
@@ -752,7 +762,7 @@ const WAVES := {
 	18: {"name": "Chain Reaction", "captain": "bloater", "rule": "explosive", "mods": {"bloater": 2},
 		"desc": "Bloaters and exploding elites. Don't fight in a crowd."},
 	19: {"name": "Mutants", "captain": "burrower", "rule": "mutants", "mods": {},
-		"desc": "Half of them are elites with random affixes."},
+		"desc": "Many of them are elites with random affixes."},
 	20: {"name": "The Warden's Gauntlet", "captain": "", "rule": "", "mods": {},
 		"desc": "Final boss. As he weakens, the Pit's earlier bosses come back."},
 }
@@ -896,6 +906,10 @@ static func gold_mult(w: int) -> float:
 
 static func xp_mult(w: int) -> float:
 	return 1.0 + 0.06 * float(w - 1)
+
+
+## Every skill is learned by level 16; the levels after that raise all attributes. A run gets here around wave 16.
+const MAX_LEVEL := 25
 
 
 static func xp_to_next(level: int) -> float:

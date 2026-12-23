@@ -1,15 +1,17 @@
 extends HeroKit
-## Nightblade: position matters. Hits on a foe's back deal +60% (backstab). Shadowstep (blink behind a foe),
-## Fan of Knives, Vanish (foes swarm a hidden decoy where she vanished; next hit x3), Death Mark (stores damage).
+## Nightblade: position matters. Hits on a foe's back deal +60% (backstab), and a foe that dies to one readies
+## Shadowstep (blink behind a foe) again. Ring of Knives, Vanish (foes swarm a hidden decoy where she vanished; next hit x3), Death Mark (stores damage).
 
 const SHADOW := Color(0.62, 0.42, 1.0)
 const STEEL := Color(0.9, 0.9, 1.0)
 const BACK_HEAL := 0.12
 const BACKSTAB := 1.6
+const STEP_STUN := 0.7
 
 var vanish_t := 0.0
 var decoy: Unit = null
 var ambush := false          # next hit out of Vanish is a triple-damage backstab
+var step_again := false      # the stab of this Shadowstep killed
 var mark := {}               # {e, t, stored, fx}
 
 
@@ -38,6 +40,9 @@ func hit(e: Unit, amount: float, tag: String, opts := {}) -> float:
 	var dealt := run.damage(e, a, hero, tag, "phys", o)
 	if back and dealt > 0.0:
 		run.heal_unit(hero, dealt * BACK_HEAL, false)   # backstabs feed her
+	if back and not e.alive and e is Enemy:
+		step_again = true
+		hero.cds[0] = 0.0
 	if not mark.is_empty() and mark["e"] == e:
 		mark["stored"] += dealt
 	return dealt
@@ -49,9 +54,11 @@ func smart_aim(slot: int) -> Dictionary:
 		if not mark.is_empty() and mark["e"].alive:
 			t = mark["e"]
 		if t == null:
-			t = run.nearest_enemy(hero.pos, 8.0)
+			t = _finishable()
+		if t == null:
+			t = run.nearest_in_sight(hero.pos, 8.0)
 		if t:
-			return {"dir": run._flat(t.pos - hero.pos).normalized(), "point": t.pos}
+			return {"dir": run._flat(t.pos - hero.pos).normalized(), "point": t.pos, "unit": t}
 	return {"point": hero.pos + hero.facing * 3.0, "dir": hero.facing}
 
 
@@ -64,8 +71,21 @@ func can_cast(slot: int) -> bool:
 		3:
 			if not mark.is_empty():
 				return false
-			return run.nearest_enemy(hero.pos, 12.0) != null
+			return run.nearest_in_sight(hero.pos, 12.0) != null
 	return true
+
+
+func stab_dmg() -> float:
+	return 70.0 + 50.0 * rank(0) + 1.5 * hero.agi_v
+
+
+## The healthiest foe in reach that one stab would kill: the step after it is free.
+func _finishable() -> Unit:
+	var best: Unit = null
+	for e in run.enemies_in_radius(hero.pos, DB.SKILLS["shadowstep"]["range"]):
+		if e.hp < stab_dmg() * BACKSTAB * 0.75 and (best == null or e.hp > best.hp) and run.in_sight(hero.pos, e.pos):
+			best = e
+	return best
 
 
 ## Nearest foe roughly along `d` (any foe in reach when `any`).
@@ -73,6 +93,8 @@ func _step_target(d: Vector3, any := false) -> Unit:
 	var best: Unit = null
 	var bs := 1e9
 	for e in run.enemies_in_radius(hero.pos, DB.SKILLS["shadowstep"]["range"]):
+		if not run.in_sight(hero.pos, e.pos):
+			continue
 		var off := run._flat(e.pos - hero.pos)
 		var along := off.normalized().dot(d) if off.length() > 0.05 else 1.0
 		if not any and along < 0.4:
@@ -87,7 +109,9 @@ func _step_target(d: Vector3, any := false) -> Unit:
 func cast(slot: int, aim: Dictionary) -> bool:
 	match slot:
 		0:
-			var t := _step_target(aim_dir(aim))
+			var t: Unit = aim.get("unit")
+			if t == null or not t.alive:
+				t = _step_target(aim_dir(aim))
 			if t == null:
 				t = _step_target(aim_dir(aim), true)
 			if t == null:
@@ -99,7 +123,10 @@ func cast(slot: int, aim: Dictionary) -> bool:
 			run.fx("slip_trail", {"from": old, "to": hero.pos, "color": SHADOW})
 			hero.face(t.pos - hero.pos)
 			hero.focus = t
-			hit(t, 70.0 + 50.0 * rank(0) + 1.5 * hero.agi_v, "Shadowstep", {"force_back": true})
+			step_again = false
+			hit(t, stab_dmg(), "Shadowstep", {"force_back": true})
+			if t.alive:
+				stun(t, STEP_STUN)      # long enough for a second stab before it turns round
 			hero.set_state("attack", true)
 			run.sfx("slash", hero.pos, run.hero_db(hero))
 			return true
@@ -108,12 +135,12 @@ func cast(slot: int, aim: Dictionary) -> bool:
 			run.fx("ring_burst", {"pos": hero.pos, "radius": r, "color": STEEL})
 			var dmg := 40.0 + 30.0 * rank(1) + 0.9 * hero.agi_v
 			for e in run.enemies_in_radius(hero.pos, r):
-				hit(e, dmg, "Fan of Knives", {"color": STEEL})
+				hit(e, dmg, "Ring of Knives", {"color": STEEL})
 				if e.alive:
 					e.apply_slow(0.35, 2.0)
 			for i in 10:
 				var a := TAU * i / 10.0
-				run.fire_projectile("dagger", hero.pos + Vector3(0, 1.1, 0), null, Vector3(cos(a), 0, sin(a)), 22.0, 0.0, 0, hero, "Fan of Knives",
+				run.fire_projectile("dagger", hero.pos + Vector3(0, 1.1, 0), null, Vector3(cos(a), 0, sin(a)), 22.0, 0.0, 0, hero, "Ring of Knives",
 					{"life": r / 22.0, "hit_r": 0.01, "dtype": "phys", "color": STEEL})
 			run.sfx("slash", hero.pos, run.hero_db(hero))
 			return true
@@ -132,6 +159,11 @@ func cast(slot: int, aim: Dictionary) -> bool:
 			run.toast("Marked for death", SHADOW)
 			return true
 	return false
+
+
+func after_cast(slot: int) -> void:
+	if slot == 0 and step_again:
+		hero.cds[0] = 0.0
 
 
 func _vanish(dur: float) -> void:
@@ -239,12 +271,12 @@ func hud_meter() -> Dictionary:
 func bot_wants(slot: int) -> bool:
 	match slot:
 		0:
-			var n := run.nearest_enemy(hero.pos, 8.0)
-			return n != null and (not mark.is_empty() or run._flat(n.pos - hero.pos).length() > 3.0 or n.is_boss)
+			var n := run.nearest_in_sight(hero.pos, 8.0)
+			return n != null and (not mark.is_empty() or run._flat(n.pos - hero.pos).length() > 3.0 or n.is_boss or _finishable() != null)
 		1:
 			return run.count_enemies(hero.pos, 4.0) >= 3
 		2:
 			return hero.hp < hero.max_hp * 0.45 or run.count_enemies(hero.pos, 3.5) >= 5
 		3:
-			return run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 12.0) != null or run.count_enemies(hero.pos, 12.0) >= 8
+			return run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 12.0) != null or run.count_enemies(hero.pos, 12.0) >= 8
 	return false

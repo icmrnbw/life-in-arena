@@ -12,6 +12,7 @@ func _main() -> void:
 	await test_pick_allies()
 	await test_allies_wave()
 	await test_allies_save_resume()
+	await test_every_rival_attacks()
 	await test_duel_win()
 	await test_duel_loss()
 	await test_duel_declined()
@@ -129,6 +130,33 @@ func _duel_run(hero := "duelist", wave := 4) -> Run:
 	var r := make_party_run(hero, wave, {"allies": 1})
 	await get_tree().process_frame
 	return r
+
+
+## Every rival comes into its own reach, even of a player who doesn't move. The Stormcaller used to circle half a
+## metre too far away and never landed a hit.
+func test_every_rival_attacks() -> void:
+	section("camp duel: every rival comes into reach")
+	var had = Game.args.get("duel")
+	for hid in Duel.POOL:
+		Game.args["duel"] = hid
+		var r := make_party_run("ashwarden", 4, {"allies": 0})
+		await get_tree().process_frame
+		r.duel.accept()
+		r.hero.max_hp = 9000.0
+		r.hero.hp = 9000.0
+		var near_t := 0.0
+		for i in 240:
+			r._step(1.0 / 30.0)
+			if i % 6 == 5:
+				await get_tree().process_frame
+			if r.rival != null and r.rival.edge_dist(r.hero) <= r.rival.atk_range:
+				near_t += 1.0 / 30.0
+		check(near_t > 3.0 and r.hero.hp < 9000.0, "%s fights" % hid, "%.1f of 8 s in reach, %.0f damage" % [near_t, 9000.0 - r.hero.hp])
+		await free_run(r)
+	if had == null:
+		Game.args.erase("duel")
+	else:
+		Game.args["duel"] = had
 
 
 func test_duel_win() -> void:

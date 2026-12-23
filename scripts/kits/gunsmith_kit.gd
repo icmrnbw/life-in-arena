@@ -1,5 +1,5 @@
 extends HeroKit
-## Gunsmith: long-range rifle with a 6-round magazine and a reload when it runs dry.
+## Gunsmith: long-range rifle with an 8-round magazine and a reload when it runs dry.
 ## Hot Reload (incendiary rounds when reloading on an empty/last bullet), Scattershot, Mortar, Deadeye.
 
 const BLUE := Color(0.45, 0.78, 1.0)
@@ -44,7 +44,7 @@ func can_cast(slot: int) -> bool:
 		3:
 			if not deadeye.is_empty():
 				return false
-			return run.nearest_enemy(hero.pos, 16.0) != null
+			return run.nearest_in_sight(hero.pos, 16.0) != null
 	return true
 
 
@@ -54,14 +54,14 @@ func smart_aim(slot: int) -> Dictionary:
 			var c := run.best_cluster(hero.pos, 6.0, 2.5)
 			if not c.is_empty():
 				return {"dir": run._flat(c["pos"] - hero.pos).normalized(), "point": c["pos"]}
-			var n := run.nearest_enemy(hero.pos, 8.0)
+			var n := run.nearest_in_sight(hero.pos, 8.0)
 			if n:
 				return {"dir": run._flat(n.pos - hero.pos).normalized(), "point": n.pos}
 		2:
 			var c2 := run.best_cluster(hero.pos, 14.0, 3.2)
 			if not c2.is_empty() and run._flat(c2["pos"] - hero.pos).length() >= 4.0:
 				return {"point": c2["pos"]}
-			var n2 := run.nearest_enemy(hero.pos, 14.0)
+			var n2 := run.nearest_in_sight(hero.pos, 14.0)
 			if n2:
 				var d := run._flat(n2.pos - hero.pos)
 				return {"point": hero.pos + d.normalized() * maxf(4.0, d.length())}
@@ -235,7 +235,7 @@ func hud_meter() -> Dictionary:
 func bot_wants(slot: int) -> bool:
 	match slot:
 		0:
-			return ammo <= 1 and run.nearest_enemy(hero.pos, 14.0) != null
+			return ammo <= 1 and run.nearest_in_sight(hero.pos, 14.0) != null
 		1:
 			var c := run.best_cluster(hero.pos, 6.0, 2.5)
 			return ammo >= 3 and not c.is_empty() and (int(c["count"]) >= 3 or run.count_enemies(hero.pos, 3.0) >= 2)
@@ -243,5 +243,5 @@ func bot_wants(slot: int) -> bool:
 			var c2 := run.best_cluster(hero.pos, 14.0, 3.2)
 			return not c2.is_empty() and int(c2["count"]) >= 3 and run._flat(c2["pos"] - hero.pos).length() >= 4.0
 		3:
-			return run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 16.0) != null or run.count_enemies(hero.pos, 16.0) >= 6
+			return run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 16.0) != null or run.count_enemies(hero.pos, 16.0) >= 6
 	return false

@@ -2,6 +2,8 @@ extends Node
 ## Autoplay bot (--autoplay). Plays through the same inputs a player has: move vector, casts, rank-ups, shop.
 ## --autoplay=passive: a careless player for difficulty calibration: shops the recommended build and taps skills
 ## whenever they're ready, but just walks at the nearest enemy (no dodging, kiting, healing or potions).
+## --autoplay=casual: an average player: the same plans as the smart bot, but slow to react, late to dodge, forgetful
+## with skills and unaware of the barrel corridors. Normal is tuned for this one.
 ## The same brain plays the AI heroes: role "ally" (a companion: fights, no shop or barrel digging) and "rival"
 ## (the duel opponent; it runs inside Run.as_unit(), so `run.enemies` is the player's side).
 
@@ -17,6 +19,8 @@ var last_pos := Vector3.ZERO
 var orbit_sign := 1.0
 var orbit_flip_t := 4.0
 var passive := false
+var casual := false
+var _held := 0.0       # casual: time the stick has been held in the same direction
 ## --noshop=N: buy nothing before wave N+1 (checks that skills and movement alone can't carry the early waves).
 var noshop := 0
 ## Barrel stack play (smart bot, regular waves): dig a corridor into the nearest stack and fight from its end.
@@ -37,7 +41,8 @@ func setup(r: Run, h: Hero = null, as_role := "player") -> void:
 	me = h if h != null else r.hero
 	role = as_role
 	passive = role == "player" and Game.autoplay_mode == "passive"
-	use_pens = role == "player" and Game.arg("pens", "1") != "0"
+	casual = role == "player" and Game.autoplay_mode == "casual"
+	use_pens = role == "player" and not casual and Game.arg("pens", "1") != "0"
 	noshop = int(Game.arg("noshop", "0"))
 	orbit_sign = 1.0 if randf() < 0.5 else -1.0
 
@@ -223,13 +228,21 @@ func _shop() -> void:
 func _fight(dt: float) -> void:
 	var h := me
 	if think_t <= 0.0:
-		think_t = 0.15
+		think_t = 0.5 if casual else 0.15
 		if passive:
 			_cast_careless()
 		else:
-			_cast()
+			if not casual or randf() < 0.6:
+				_cast()
 			_items()
-	_move(dt)
+	if casual:
+		_held += dt
+		if _held < 0.35:
+			return
+		_move(_held)
+		_held = 0.0
+	else:
+		_move(dt)
 
 
 func _cast() -> void:
@@ -356,8 +369,8 @@ func _move(dt: float) -> void:
 				var shielded := tgt.blocks_front and tgt.facing.dot(-dirt) > 0.3
 				if nd < (3.5 if shielded else 5.5):
 					v -= dirt * 1.2
-				elif dist > want + 2.0:
-					v += dirt * 0.8
+				elif dist > minf(want + 2.0, h.atk_range + tgt.radius + h.radius - 0.3):
+					v += dirt * 0.8          # never circle outside its own reach
 				# shields block shots from the front: circle round to its side
 				var flank := 1.0 if shielded else orbit
 				v += Vector3(-dirt.z, 0, dirt.x) * orbit_sign * flank

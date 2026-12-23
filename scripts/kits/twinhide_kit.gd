@@ -1,5 +1,5 @@
 extends HeroKit
-## Twinhide: two forms with their own Q/W. Spirit (ranged caster): Spirit Lance, Moonwell.
+## Twinhide: two forms with their own Q/W. Spirit (ranged caster): Spirit Lance, Moonlit Spring.
 ## Beast (melee, tougher, faster swings): Rend, Pounce. E: Shift (twin-skill reset if used right after a skill). R: Twin Fury.
 
 const VIOLET := Color(0.78, 0.45, 1.0)
@@ -63,14 +63,14 @@ func smart_aim(slot: int) -> Dictionary:
 	match slot:
 		0:
 			if beast():
-				var n := run.nearest_enemy(hero.pos, 5.0)
+				var n := run.nearest_in_sight(hero.pos, 5.0)
 				if n:
 					return {"dir": run._flat(n.pos - hero.pos).normalized(), "point": n.pos}
 			else:
 				var c := run.best_cluster(hero.pos, 11.0, 1.5)
 				if not c.is_empty():
 					return {"dir": run._flat(c["pos"] - hero.pos).normalized(), "point": c["pos"]}
-				var n2 := run.nearest_enemy(hero.pos, 13.0)
+				var n2 := run.nearest_in_sight(hero.pos, 13.0)
 				if n2:
 					return {"dir": run._flat(n2.pos - hero.pos).normalized(), "point": n2.pos}
 		1:
@@ -142,8 +142,8 @@ func _rend(aim: Dictionary) -> bool:
 
 
 func _pounce(aim: Dictionary) -> bool:
-	var to := clamp_point(aim.get("point", hero.pos + hero.facing * 5.0), DB.SKILLS["pounce"]["range"])
-	to = stop_at_pillars(hero.pos, to)
+	var off := run._flat(aim.get("point", hero.pos + hero.facing * 5.0) - hero.pos)
+	var to := dash_end(off.normalized(), minf(off.length(), DB.SKILLS["pounce"]["range"]))
 	leap = {"from": hero.pos, "to": to, "t": 0.0, "dur": 0.32}
 	hero.invuln_t = maxf(hero.invuln_t, 0.35)
 	hero.face(to - hero.pos)
@@ -277,7 +277,7 @@ func tick(dt: float) -> void:
 				l["hit"][e] = true
 				run.damage(e, l["dmg"], hero, "Spirit Lance", "magic", {"color": VIOLET})
 				run.fx("hit", {"pos": e.pos + Vector3(0, 1.0, 0), "color": VIOLET})
-			var stop := run.arena.blocks_shot(b)
+			var stop := run.blocks_shot(b)
 			var n: Node3D = l["node"]
 			if n and is_instance_valid(n):
 				n.position = b + Vector3(0, 1.2, 0)
@@ -352,5 +352,5 @@ func bot_wants(slot: int) -> bool:
 				return near == 0 and run.count_enemies(hero.pos, 9.0) >= 1 or hero.hp < hero.max_hp * 0.3
 			return near >= 3 or (last_skill_t > 0.0 and near >= 1)
 		3:
-			return run.count_enemies(hero.pos, 8.0) >= 5 or (run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 8.0) != null)
+			return run.count_enemies(hero.pos, 8.0) >= 5 or (run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 8.0) != null)
 	return false

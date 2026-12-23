@@ -166,6 +166,12 @@ static func icon_button(text: String, icon_id: String, variation := "", min_size
 
 
 ## Translations run longer than English: step the font down (to 80%) until the line fits, and only then fall back to the ellipsis.
+## The same colour, light enough to read over the arena (dark violet and blood red are not).
+static func readable(c: Color) -> Color:
+	var lum := c.get_luminance()
+	return c if lum >= 0.56 else c.lerp(Color(1, 1, 1, c.a), (0.56 - lum) / (1.0 - lum))
+
+
 static func fit_font(l: Label, width: float) -> void:
 	var txt := l.atr(l.text) if l.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED else l.text
 	if width <= 0.0 or txt == "":

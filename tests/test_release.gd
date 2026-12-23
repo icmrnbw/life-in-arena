@@ -24,6 +24,33 @@ func _main() -> void:
 	await test_spear_is_an_object()
 	await test_potions_wait_for_the_fight()
 	await test_meter_shows_its_own_color()
+	await test_dungeon_walls_are_solid()
+	await test_nobody_leaves_a_sealed_vault()
+	await test_shove_looks_for_something_hard()
+	await test_stunned_bodies_still_fly()
+	await test_backstab_kill_readies_shadowstep()
+	await test_cascade_on_a_lone_boss()
+	await test_toasts_can_be_read()
+	await test_recommended_build_never_dead_ends()
+	await test_items_for_casters()
+	await test_voidglass_beats_spellward()
+	await test_death_names_the_killer()
+	await test_level_up_says_what_you_get()
+	await test_sanctum_shelters()
+	await test_sanctum_throws_foes_back()
+	await test_ridge_stops_bolts()
+	await test_brood_grows_with_rank()
+	await test_crowd_separation()
+	await test_barrel_lookups()
+	await test_poses_reach_the_skeleton()
+	await test_square_screens_see_as_much()
+	await test_normal_grows_into_the_waves()
+	await test_deeper_is_meaner()
+	await test_deep_packs_are_bigger()
+	await test_training_never_gets_stuck()
+	await test_endless_lives_in_the_shop()
+	await test_stone_opens_over_the_hero()
+	await test_hud_counts_only_real_foes()
 	_end_section()
 	print("\n==== RESULT: %d passed, %d failed" % [passed, failed])
 	for f in fails:
@@ -501,3 +528,774 @@ func test_meter_shows_its_own_color() -> void:
 		var want: Color = r.hero.kit.hud_meter()["color"]
 		check(absf(shown.h - want.h) < 0.04 and shown.v > 0.6, "%s: %s for %s" % [id, shown.to_html(false), want.to_html(false)])
 		await free_run(r)
+
+
+# --- Dashes, thrown spears, boulders and shoved bodies only knew the arena's pillars: in Delve they went through rock ---
+func test_dungeon_walls_are_solid() -> void:
+	section("Delve's walls stop dashes, spears, boulders and shoved bodies")
+	for c in [["riftdancer", 0], ["duelist", 1], ["sanguine", 1], ["stormcaller", 2], ["skyspear", 0], ["twinhide", 1]]:
+		var r := make_delve(c[0], 4)
+		await get_tree().process_frame
+		start_wave(r)
+		kill_all(r)
+		var at := _wall_up(r)
+		power_up(r.hero)
+		r.hero.pos = at
+		if c[0] == "twinhide" and not r.hero.kit.beast():
+			r.try_cast(3)
+			for i in 20:
+				r._step(1.0 / 30.0)
+			r.hero.pos = at
+		r.hero.facing = Vector3(0, 0, -1)
+		r.hero.cds = [0.0, 0.0, 0.0, 0.0]
+		check(r.try_cast(c[1], {"dir": Vector3(0, 0, -1), "point": at + Vector3(0, 0, -6)}), "%s dashes" % c[0])
+		for i in 30:
+			r._step(1.0 / 30.0)
+		var end: Vector3 = r.hero.pos if c[0] != "skyspear" else r.hero.kit.spear.get("pos", Vector3.INF)
+		check(r.delve.los(at, end), "%s stays on this side of the wall" % c[0], "%s -> %s" % [at, end])
+		await free_run(r)
+	var s := make_delve("stoneshaper", 4)
+	await get_tree().process_frame
+	start_wave(s)
+	kill_all(s)
+	var from := _wall_up(s)
+	power_up(s.hero)
+	s.hero.pos = from + Vector3(0, 0, 1.0)
+	var e := s.spawn_enemy("gnawer", from + Vector3(0, 0, -0.6), 4)
+	var far := s.spawn_enemy("gnawer", from + Vector3(0, 0, -8.0), 4)
+	for u in [e, far]:
+		u.max_hp = 1e6
+		u.hp = 1e6
+		u.stun_t = 5.0
+	s.try_cast(0, {"dir": Vector3(0, 0, -1), "point": e.pos})
+	for i in 20:
+		s._step(1.0 / 30.0)
+	check(s.stats["damage_by"].has("Impact"), "a foe shoved into the rock takes the impact", str(s.stats["damage_by"].keys()))
+	var before := far.hp
+	s.try_cast(3, {"dir": Vector3(0, 0, -1), "point": far.pos})
+	for i in 40:
+		s._step(1.0 / 30.0)
+	check(s.stats["damage_by"].has("Avalanche") and far.hp == before, "the boulder breaks on the wall", "%.0f" % (before - far.hp))
+	await free_run(s)
+
+
+## A wall two cells thick across the start room; returns a floor point just south of it, with floor on both sides.
+func _wall_up(r: Run) -> Vector3:
+	var dv: Delve = r.delve
+	var room: Rect2i = dv.rooms[0]["rect"]
+	var mid := Delve._center(room)
+	for i in range(room.position.x - 1, room.end.x + 1):
+		for j in [mid.y - 1, mid.y - 2]:
+			dv.solid[j * Delve.W + i] = 1
+	for j in [mid.y - 3, mid.y - 4, mid.y - 5]:
+		dv.solid[j * Delve.W + mid.x] = 0
+	return Delve.cell_pos(mid)
+
+
+# --- A blink out of the sealed vault (Rift Cascade, a swap with an afterimage) left the depth without an end ---
+func test_nobody_leaves_a_sealed_vault() -> void:
+	section("the sealed vault keeps the hero in")
+	var r := make_delve("riftdancer", 4)
+	await get_tree().process_frame
+	start_wave(r)
+	kill_all(r)
+	var dv: Delve = r.delve
+	var rect: Rect2i = dv.vault["rect"]
+	r.hero.pos = Delve.cell_pos(Delve._center(rect))
+	r._step(1.0 / 30.0)
+	check(dv.vault["state"] == "sealed", "the vault seals")
+	r.hero.pos = dv.start_pos
+	for i in 12:
+		r._step(1.0 / 30.0)
+	check(rect.has_point(Delve.cell_of(r.hero.pos)), "the hero is back inside", str(r.hero.pos))
+	await free_run(r)
+
+
+# --- Tapping Rock Shove pushed the nearest foe straight away even with a pillar one step to the side ---
+func test_shove_looks_for_something_hard() -> void:
+	section("a tapped Rock Shove aims the foe at something hard")
+	var r := make_run("stoneshaper", 3)
+	start_wave(r)
+	r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])   # nobody comes, and the wave stays open
+	power_up(r.hero)
+	var pl: Vector3 = Maps.pillars()[0]
+	for side in [-1.0, 1.0]:
+		r.stats["damage_by"].erase("Impact")
+		r.hero.cds[0] = 0.0
+		r.hero.pos = pl + Vector3(0, 0, 5.6)
+		var e := r.spawn_enemy("gnawer", r.hero.pos + Vector3(0, 0, -1.7).rotated(Vector3.UP, side * 0.75), 3)
+		e.max_hp = 1e6
+		e.hp = 1e6
+		e.stun_t = 5.0
+		r.try_cast(0, r.hero.kit.smart_aim(0))
+		for i in 20:
+			r._step(1.0 / 30.0)
+		check(r.stats["damage_by"].has("Impact"), "foe %s of the line to the pillar slams into it" % ("left" if side > 0.0 else "right"), str(e.pos - pl))
+		r.kill(e, r.hero)
+	await free_run(r)
+
+
+# --- A stunned body hung in the air: the shove waited for the stun to end ---
+func test_stunned_bodies_still_fly() -> void:
+	section("a shove moves the stunned too")
+	var r := make_run("stoneshaper", 3)
+	start_wave(r)
+	r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])
+	r.hero.pos = Vector3(3, 0, 3)
+	var e := r.spawn_enemy("gnawer", Vector3(0, 0, 3), 3)
+	for u in [e, r.hero]:
+		var from: Vector3 = u.pos
+		u.stun_t = 1.0
+		u.knock = Vector3(0, 0, -12)
+		for i in 15:
+			r._step(1.0 / 30.0)
+		check(from.z - u.pos.z > 1.5 and u.stun_t > 0.0, "%s flies while stunned" % u.kind, "%.2f m" % (from.z - u.pos.z))
+	await free_run(r)
+
+
+# --- Nightblade was the weakest hero by far: a foe that dies to a stab in the back now readies the next Shadowstep ---
+func test_backstab_kill_readies_shadowstep() -> void:
+	section("Nightblade: a kill from behind readies Shadowstep")
+	var r := make_run("nightblade", 3)
+	start_wave(r)
+	r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])
+	power_up(r.hero)
+	r.hero.pos = Vector3(3, 0, 3)
+	var weak := r.spawn_enemy("gnawer", Vector3(3, 0, 0), 3)
+	weak.hp = 10.0
+	check(r.try_cast(0, {"dir": Vector3(0, 0, -1), "point": weak.pos}) and not weak.alive, "the step kills")
+	check(r.hero.cds[0] <= 0.0, "and is ready again", "%.1f s" % r.hero.cds[0])
+	r._step(1.0)      # past the pause between two casts
+	var tough := r.spawn_enemy("gnawer", r.hero.pos + Vector3(0, 0, -3), 3)
+	tough.max_hp = 1e6
+	tough.hp = 1e6
+	check(r.try_cast(0, {"dir": Vector3(0, 0, -1), "point": tough.pos}) and tough.alive, "a foe that lives")
+	check(r.hero.cds[0] > 3.0, "costs the full cooldown", "%.1f s" % r.hero.cds[0])
+	await free_run(r)
+
+
+# --- The ultimate that strikes six times struck a lone boss once ---
+func test_cascade_on_a_lone_boss() -> void:
+	section("Rift Cascade against a single foe")
+	var r := make_run("riftdancer", 5)
+	start_wave(r)
+	wait_bosses(r, 1)
+	var boss: Unit = r.boss_units[0]
+	for e in r.enemies.duplicate():
+		if e != boss:
+			r.kill(e, r.hero)
+	r.spawn_queue.clear()
+	power_up(r.hero)
+	r.hero.pos = boss.pos + Vector3(0, 0, 4)
+	check(r.try_cast(3), "cast on the boss")
+	check(r.hero.kit.cascade_queue.size() == 3, "three strikes on the same foe", str(r.hero.kit.cascade_queue.size()))
+	await free_run(r)
+
+
+# --- "Level 9! Skill point ready" in dark violet over the barrels ---
+func test_toasts_can_be_read() -> void:
+	section("short messages are light enough to read")
+	var r := make_run("nightblade", 1)
+	for c in [Color(0.65, 0.36, 0.88), Color(0.95, 0.18, 0.25), Color(0.2, 0.3, 0.9), Color(1.0, 0.8, 0.3)]:
+		r.hud.show_toast("Overload!", c)
+		var l: Label = r.hud.toast_box.get_child(r.hud.toast_box.get_child_count() - 1)
+		var shown := l.get_theme_color("font_color")
+		check(shown.get_luminance() > 0.54 and absf(shown.h - c.h) < 0.05, "%s stays itself, only lighter" % c.to_html(false), shown.to_html(false))
+		l.free()
+	check(Meta.day_key() == Modes.today(), "bounties and the Daily Run change at the same midnight", "%s, %s" % [Meta.day_key(), Modes.today()])
+	await free_run(r)
+
+
+## The shop recommends one item after another. Two heroes ended with a full bag of leftover parts and an item that no
+## longer fit (gold piled up unused from then on), and every caster stopped at four items out of six.
+func test_recommended_build_never_dead_ends() -> void:
+	section("the recommended items fill all six slots")
+	for hid in DB.HERO_ORDER:
+		var r := make_run(hid, 1)
+		await get_tree().process_frame
+		var why := ""
+		var bought := []
+		while not r.build_needs().is_empty() and bought.size() < 40 and why == "":
+			r.gold = 99999
+			var id: String = r.build_needs()[0]
+			bought.append(id)
+			why = r.buy(id, "agi" if r.hero.data["primary"] == "agi" else "int")
+			if why != "":
+				why = "%s: %s with %s" % [id, why, str(r.hero.items.map(func(it): return it["id"]))]
+		var ids: Array = r.hero.items.map(func(it): return it["id"])
+		check(why == "", "%s: every recommended item can be bought" % hid, why)
+		check(bought == r.hero.data["build"], "%s: in the order of the plan" % hid, str(bought))
+		check(ids.size() == 6 and ids.all(func(i): return DB.ITEMS[i]["kind"] == "advanced"), "%s: ends with six finished items" % hid, str(ids))
+		check(ids.all(func(i): return r.hero.item_fits(i)), "%s: every one of them works for this hero" % hid, str(ids))
+		free_run(r)
+		await get_tree().process_frame
+
+
+## Skills had no item of their own: nothing a caster could buy made them hit harder or healed the hero.
+func test_items_for_casters() -> void:
+	section("items that strengthen skills")
+	var r := make_run("frostweaver", 6)
+	await get_tree().process_frame
+	start_wave(r)
+	kill_all(r)
+	r.phase = "wave"
+	r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])
+	var h := r.hero
+	var e := r.spawn_enemy("shieldbearer", h.pos + Vector3(3, 0, 0), 6)
+	e.max_hp = 1e6
+	e.hp = 1e6
+	h.hp = h.max_hp * 0.5
+	var int0 := h.int_v
+	var skill0 := r.damage(e, 100.0, h, "Ice Shard", "magic")
+	var hit0 := r.damage(e, 100.0, h, "Frost Bolt", "magic", {"attack": true})
+	h.items.append({"id": "runewood_staff", "charges": 0, "cd": 0.0})
+	h.recalc()
+	check(near(h.int_v, int0 + 10.0), "Runewood Staff: +10 to the main attribute", "%.1f -> %.1f" % [int0, h.int_v])
+	check(near(r.damage(e, 100.0, h, "Ice Shard", "magic"), skill0 * 1.15, 0.05), "skills deal 15% more")
+	check(near(r.damage(e, 100.0, h, "Frost Bolt", "magic", {"attack": true}), hit0, 0.05), "weapon attacks don't")
+	h.items.append({"id": "soulthirst_chalice", "charges": 0, "cd": 0.0})
+	h.recalc()
+	h.hp = h.max_hp * 0.5
+	var hp0 := h.hp
+	var dealt := r.damage(e, 100.0, h, "Ice Shard", "magic")
+	check(near(h.hp - hp0, dealt * 0.06, 0.05), "Soulthirst Chalice: skills heal for 6% of the damage", "%.2f of %.2f" % [h.hp - hp0, dealt])
+	hp0 = h.hp
+	r.damage(e, 100.0, h, "Frost Bolt", "magic", {"attack": true})
+	check(near(h.hp, hp0, 0.01), "weapon attacks don't heal")
+	hp0 = h.hp
+	r.damage(e, 100.0, h, "Emberbrand Burn", "magic")
+	check(near(h.hp, hp0, 0.01), "neither do the effects of other items")
+	# summons strike in their hero's name (Brood, Skeleton, Ember Totem): they count as skills
+	hp0 = h.hp
+	dealt = r.damage(e, 100.0, h, "Brood", "phys")
+	check(h.hp > hp0 and dealt > 0.0, "summons feed the chalice too")
+	free_run(r)
+	await get_tree().process_frame
+
+
+## The Voidglass Focus says that it works on Spellwarded foes too; the wave's rule ignored it.
+func test_voidglass_beats_spellward() -> void:
+	section("Voidglass Focus cuts through a Spellwarded wave")
+	var r := make_run("frostweaver", 13)
+	await get_tree().process_frame
+	start_wave(r)
+	kill_all(r)
+	r.phase = "wave"
+	r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])
+	r.wave_rule = "spellward"
+	var h := r.hero
+	h.items.clear()
+	h.recalc()
+	var e := r.spawn_enemy("gnawer", h.pos + Vector3(3, 0, 0), 13)
+	e.max_hp = 1e6
+	e.hp = 1e6
+	check(near(r.damage(e, 100.0, h, "Ice Shard", "magic"), 50.0, 0.1), "without it half of a spell gets through")
+	h.items.append({"id": "null_shard", "charges": 0, "cd": 0.0})
+	h.recalc()
+	check(near(r.damage(e, 100.0, h, "Ice Shard", "magic"), 65.0, 0.1), "Null Shard: 30% of the ward is ignored")
+	h.items.assign([{"id": "voidglass_focus", "charges": 0, "cd": 0.0}])
+	h.recalc()
+	check(near(r.damage(e, 100.0, h, "Ice Shard", "magic"), 85.0, 0.1), "Voidglass Focus: 70% of it")
+	free_run(r)
+	await get_tree().process_frame
+
+
+## "You have fallen" never said to what.
+func test_death_names_the_killer() -> void:
+	section("a death says what dealt the last blow")
+	var r := make_run("ashwarden", 8)
+	await get_tree().process_frame
+	start_wave(r)
+	kill_all(r)
+	r.phase = "wave"
+	r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])
+	var said := []
+	r.banner_requested.connect(func(_t: String, sub: String): said.append(sub))
+	var e := r.spawn_enemy("ironhulk", r.hero.pos + Vector3(3, 0, 0), 8)
+	e.make_elite("frenzied")
+	r.damage(r.hero, 1e6, e, e.display_name, "phys", {"melee": true})
+	check(r.hero.dead and said.size() > 0 and said[-1].contains("Frenzied Iron Hulk"), "the banner names the foe", str(said))
+	free_run(r)
+	await get_tree().process_frame
+	r = make_run("ashwarden", 8)
+	await get_tree().process_frame
+	start_wave(r)
+	kill_all(r)
+	r.phase = "wave"
+	r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])
+	r.lives = 1
+	r.damage(r.hero, 1e6, null, "Lightning", "pure")
+	check(r.slain_by == L.t("Lightning"), "or the hazard", r.slain_by)
+	r.result = "defeat"
+	var es: Control = Menus.end_screen(r, func(): pass, func(): pass)
+	add_child(es)
+	await get_tree().process_frame
+	var texts := []
+	for c in es.find_children("*", "Label", true, false):
+		texts.append((c as Label).text)
+	check(texts.any(func(t): return t.contains(L.f("Slain by: %s.", [L.t("Lightning")]))), "and the end screen repeats it", str(texts.slice(0, 4)))
+	es.queue_free()
+	free_run(r)
+	await get_tree().process_frame
+
+
+## Every skill is learned by level 16. The levels after that promised a skill point that never came.
+func test_level_up_says_what_you_get() -> void:
+	section("the level-up message matches the reward")
+	var r := make_run("ashwarden", 1)
+	await get_tree().process_frame
+	var said := []
+	r.toast_requested.connect(func(text: String, _c: Color): said.append(text))
+	r.hero.add_xp(DB.xp_to_next(1))
+	r._on_level_up()
+	check(said.size() > 0 and said[-1].contains("Skill point"), "early levels: a skill point", str(said))
+	while r.hero.level < 16:
+		r.hero.add_xp(DB.xp_to_next(r.hero.level))
+	while r.hero.any_rank_up() and r.hero.skill_points > 0:
+		for s in [3, 0, 1, 2]:
+			r.rank_up(s)
+	var str0 := r.hero.bonus["str"] as float
+	r.hero.add_xp(DB.xp_to_next(16))
+	r._on_level_up()
+	check(near(r.hero.bonus["str"], str0 + 2.0) and r.hero.skill_points == 0, "level 17 raises the attributes")
+	check(said[-1].contains("17") and said[-1].contains("attributes"), "and says so", str(said))
+	free_run(r)
+	await get_tree().process_frame
+
+
+## Sunspeaker has to stand still to be strong and had nothing that made standing still safe.
+func test_sanctum_shelters() -> void:
+	section("Sanctum softens the hits taken inside it")
+	var r := make_run("sunspeaker", 8)
+	await get_tree().process_frame
+	start_wave(r)
+	kill_all(r)
+	r.phase = "wave"
+	r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])
+	var h := r.hero
+	h.pos = Vector3.ZERO
+	h.max_hp = 5000.0
+	h.hp = 5000.0
+	h.ranks[2] = 1
+	h.mana = h.max_mana
+	var bare := r.damage(h, 100.0, null, "Lightning", "pure")
+	check(h.kit.cast(2, {"dir": Vector3(0, 0, -1), "point": Vector3.ZERO}), "Sanctum is cast")
+	check(near(r.damage(h, 100.0, null, "Lightning", "pure"), bare * 0.7, 0.01), "30% less damage inside it")
+	h.pos = Vector3(8, 0, 0)
+	check(near(r.damage(h, 100.0, null, "Lightning", "pure"), bare, 0.01), "full damage outside")
+	free_run(r)
+	await get_tree().process_frame
+
+
+## An open arena at wave `w` with no foes, kept in the fighting phase.
+func quiet_arena(hid: String, w: int) -> Run:
+	var r := make_run(hid, w)
+	await get_tree().process_frame
+	start_wave(r)
+	kill_all(r)
+	r.phase = "wave"
+	r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])
+	r.hero.pos = Vector3.ZERO
+	r.hero.max_hp = 9000.0
+	r.hero.hp = 9000.0
+	r.hero.mana = r.hero.max_mana
+	return r
+
+
+## Swarmed, the Sunspeaker had no way to make room for a beam.
+func test_sanctum_throws_foes_back() -> void:
+	section("Sanctum throws foes off the holy ground")
+	var r: Run = await quiet_arena("sunspeaker", 8)
+	var e := r.spawn_enemy("gnawer", Vector3(1.4, 0, 0), 8)
+	var far := r.spawn_enemy("gnawer", Vector3(-7, 0, 0), 8)
+	e.stun_t = 5.0
+	far.stun_t = 5.0
+	r.hero.ranks[2] = 1
+	r.hero.kit.cast(2, {"dir": Vector3(0, 0, -1), "point": Vector3.ZERO})
+	await steps(r, 40)
+	check(e.pos.length() > 3.0, "a foe in her face lands outside", "%.1f m away" % e.pos.length())
+	check(near(far.pos.length(), 7.0, 0.05), "one further off stays where it was", "%.1f m" % far.pos.length())
+	free_run(r)
+	await get_tree().process_frame
+
+
+## The slowest melee hero could not get at Hexcasters: his own rock now covers him.
+func test_ridge_stops_bolts() -> void:
+	section("Stone Ridge is cover from foe bolts")
+	var r: Run = await quiet_arena("stoneshaper", 8)
+	var h := r.hero
+	h.ranks[1] = 1
+	var e := r.spawn_enemy("hexcaster", Vector3(0, 0, -9), 8)
+	e.stun_t = 99.0
+	var hp0 := h.hp
+	r.fire_projectile("hex_bolt", Vector3(0, 1.3, -8), h, Vector3.ZERO, 12.0, 50.0, 1, e, "Hexcaster", {"dtype": "magic", "life": 3.0})
+	await steps(r, 90)
+	check(h.hp < hp0, "without it the bolt lands")
+	h.kit.cast(1, {"point": Vector3(0, 0, -4), "dir": Vector3(0, 0, -1)})
+	h.hp = hp0
+	r.fire_projectile("hex_bolt", Vector3(0, 1.3, -8), h, Vector3.ZERO, 12.0, 50.0, 1, e, "Hexcaster", {"dtype": "magic", "life": 3.0})
+	await steps(r, 90)
+	check(near(h.hp, hp0, 0.5) or h.hp > hp0, "the ridge takes it", "%.0f of %.0f" % [h.hp, hp0])
+	var ehp := e.hp
+	r.fire_projectile("bullet", Vector3(0, 1.3, -1), null, Vector3(0, 0, -1), 20.0, 30.0, 0, h, "Rifle", {"dtype": "phys", "life": 2.0})
+	await steps(r, 60)
+	check(e.hp < ehp, "shots from his own side fly over it")
+	for i in 5:
+		r.spawn_enemy("gnawer", Vector3(8, 0, i - 2.0), 8)
+	var aim: Dictionary = h.kit.smart_aim(1)
+	check(aim["dir"].dot(Vector3(0, 0, -1)) > 0.9 and aim["point"].length() < 5.0, "a tap raises it between him and a caster, not in front of the biggest pack", str(aim))
+	r.kill(e, null)
+	check(h.kit.smart_aim(1)["dir"].x > 0.9, "with no caster around it bars the pack's way")
+	free_run(r)
+	await get_tree().process_frame
+
+
+func test_brood_grows_with_rank() -> void:
+	section("Brood hatches more from rank 3")
+	var r: Run = await quiet_arena("hivemother", 8)
+	var k = r.hero.kit
+	for want in [[1, 2], [2, 2], [3, 3], [4, 3]]:
+		for b in k.alive_brood():
+			r.remove_ally(b, false)
+		r.hero.ranks[0] = want[0]
+		k.cast(0, {})
+		check(k.brood_count() == want[1], "rank %d hatches %d" % want, str(k.brood_count()))
+	free_run(r)
+	await get_tree().process_frame
+
+
+## Crowds are pushed apart with a neighbour search. It has to find every overlapping pair, however big the bodies are.
+func test_crowd_separation() -> void:
+	section("crowd separation finds every overlapping pair")
+	var r := make_run("vanguard", 8)
+	await get_tree().process_frame
+	start_wave(r)
+	kill_all(r)
+	r.phase = "wave"
+	r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])
+	r.hero.pos = Vector3(0, 0, 17)
+	var g := RandomNumberGenerator.new()
+	g.seed = 5
+	var kinds := ["gnawer", "shieldbearer", "hexcaster", "ironhulk", "bloater"]
+	for i in 40:
+		var e := r.spawn_enemy(kinds[i % kinds.size()], Vector3(g.randf_range(-5, 5), 0, g.randf_range(-5, 5)), 8)
+		if i % 9 == 0:
+			e.radius = 1.7                    # as wide as a boss
+		e.no_push = i % 13 == 0
+	var us: Array = r.enemies.filter(func(e): return e.alive and e.collides) + r.allies.filter(func(a): return a.alive and a.collides and a.pos.z <= 30.0)
+	var want := {}
+	for u in us:
+		var push := Vector3.ZERO
+		for v in us:
+			var d := Vector2(u.pos.x - v.pos.x, u.pos.z - v.pos.z)
+			if v != u and d.length() < u.radius + v.radius:
+				push += Vector3(d.x, 0, d.y).normalized() * (u.radius + v.radius - d.length()) * (1.0 if v.no_push else 0.5)
+		want[u] = u.pos if u.no_push else r.resolve_pos(u, u.pos + push.limit_length(0.5), u.pos)
+	r._separate(1.0 / 60.0)
+	var worst := 0.0
+	for u in us:
+		worst = maxf(worst, u.pos.distance_to(want[u]))
+	check(worst < 0.001, "same result as comparing everyone with everyone", "off by %.3f m" % worst)
+	free_run(r)
+	await get_tree().process_frame
+
+
+## Foes ask the barrel field "am I touching a barrel" and "is the way clear" every step, so both have shortcuts.
+func test_barrel_lookups() -> void:
+	section("barrel lookups agree with a full search")
+	var r := make_run("vanguard", 8)
+	await get_tree().process_frame
+	start_wave(r)
+	kill_all(r)
+	r.phase = "wave"
+	r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])
+	var f := r.barrels
+	var g := RandomNumberGenerator.new()
+	g.seed = 7
+	var e := r.spawn_enemy("gnawer", Vector3.ZERO, 8)
+	for step in ["a full field", "after some were smashed", "after a reset"]:
+		if step == "after some were smashed":
+			for i in 60:
+				f.smash(f.all[g.randi() % f.all.size()])
+		elif step == "after a reset":
+			f.reset()
+		var bad := 0
+		var bad_line := 0
+		var hits := 0
+		for i in 500:
+			var a := g.randf() * TAU
+			var p := Vector3(cos(a), 0, sin(a)) * 23.0 * sqrt(g.randf())
+			e.radius = [0.4, 0.5, 0.8, 1.3, 2.2][i % 5]
+			var ur: float = e.radius + (f.WIDE_PAD if e.radius > f.WIDE_R else 0.0)
+			var k := ceili((ur + DB.BARREL_R) / DB.BARREL_GRID)
+			var c := f.cell_of(p)
+			var want := p
+			for slot in f._grid.size():
+				var b = f._grid[slot]
+				var d: Vector2i = f._cell2(slot) - c
+				if b != null and b.alive and absi(d.x) <= k and absi(d.y) <= k:
+					want = f._push(e, want, b, ur)
+			hits += int(want != p)
+			bad += int(not f.resolve(e, p).is_equal_approx(want))
+			# the way is clear when no barrel comes within a body's width of the segment
+			var q := Vector3(g.randf_range(-15, 15), 0, g.randf_range(-15, 15))
+			var gap := 99.0
+			for b in f.all:
+				if b.alive and Vector2(b.pos.x - q.x, b.pos.z - q.z).length() > 0.9:
+					gap = minf(gap, (b.pos - Run.seg_closest(b.pos, p, q)).length() - 0.5 - DB.BARREL_R)
+			var clear := f.clear_line(p, q, 0.5)
+			if (gap > 0.0 and not clear) or (gap < -0.1 and clear):
+				bad_line += 1
+		check(hits > 50 and bad == 0, "%s: bodies are pushed out the same way" % step, "%d of 500 differ, %d touch" % [bad, hits])
+		check(bad_line == 0, "%s: blocked ways are found" % step, "%d of 500 wrong" % bad_line)
+	free_run(r)
+	await get_tree().process_frame
+
+
+## Bones that don't move are not written again. The pose on screen must still be the pose the animation asked for.
+func test_poses_reach_the_skeleton() -> void:
+	section("animated poses reach the skeleton")
+	var holder := Node3D.new()
+	add_child(holder)
+	for k in ["gnawer", "ironhulk", "skyspear", "hexcaster", "bloater"]:
+		var u: Node3D = Art.create_unit(k)
+		holder.add_child(u)
+		u.set_process(false)
+		var q := []
+		var p := []
+		var s := []
+		for i in u.bnames.size():
+			q.append(u.skel.get_bone_pose_rotation(i))
+			p.append(u.skel.get_bone_pose_position(i))
+			s.append(u.skel.get_bone_pose_scale(i))
+		var worst := 0.0
+		var moved := 0.0
+		for f in 240:
+			match f:
+				0: u.set_state("idle")
+				40: u.set_state("run")
+				100: u.set_state("attack")
+				160: u.set_state("idle")
+			u.t += 1.0 / 60.0
+			if u.one_shot != "":
+				u.os_t += 1.0 / 60.0
+				if u.os_t >= u.os_dur:
+					u.one_shot = ""
+			u._compute_pose()
+			u._apply_pose(0.25)
+			for i in u.bnames.size():
+				var n: String = u.bnames[i]
+				var q0: Quaternion = q[i]
+				q[i] = q0.slerp(Quaternion.from_euler(u.R.get(n, Vector3.ZERO)), 0.25)
+				p[i] = p[i].lerp(u.rest[i] + u.PO.get(n, Vector3.ZERO), 0.25)
+				s[i] = s[i].lerp(u.S.get(n, Vector3.ONE), 0.25)
+				moved = maxf(moved, q0.angle_to(q[i]))
+				var qs: Quaternion = u.skel.get_bone_pose_rotation(i)
+				worst = maxf(worst, maxf(minf((q[i] - qs).length(), (q[i] + qs).length()),
+					maxf(p[i].distance_to(u.skel.get_bone_pose_position(i)), s[i].distance_to(u.skel.get_bone_pose_scale(i)))))
+		check(moved > 0.05 and worst < 0.003, "%s: every bone where the animation puts it" % k, "off by %.4f" % worst)
+	var sky: Node3D = Art.create_unit("skyspear")
+	holder.add_child(sky)
+	sky.set_process(false)
+	var wi: int = sky.bi["weapon_r"]
+	for on in [false, true]:
+		sky.show_weapon(on)
+		sky._compute_pose()
+		sky._apply_pose(1.0)
+		check((sky.skel.get_bone_pose_scale(wi).x > 0.5) == on, "the spear is %s" % ("in hand" if on else "gone"))
+	holder.queue_free()
+	await get_tree().process_frame
+
+
+## A tablet or an unfolded phone is squarer than 16:9. It used to lose the sides of the arena, and the hero by the title's fire.
+func test_square_screens_see_as_much() -> void:
+	section("tablets see as much of the arena as phones")
+	var was := get_tree().root.size
+	var wide := {}
+	for sz in [Vector2i(2400, 1080), Vector2i(1920, 1080), Vector2i(2048, 1536), Vector2i(2200, 1840)]:
+		get_tree().root.size = sz
+		await get_tree().process_frame
+		var r := make_run("vanguard", 2)
+		await get_tree().process_frame
+		r._update_camera(0.016)
+		var view := get_viewport().get_visible_rect().size
+		wide[sz] = view.x / view.y * tan(deg_to_rad(r.camera.fov * 0.5))
+		check(wide[sz] > 0.735, "%d x %d: the sides stay in view" % [sz.x, sz.y], "%.2f" % wide[sz])
+		free_run(r)
+		await get_tree().process_frame
+		var main: Node = load("res://scenes/main.tscn").instantiate()
+		get_tree().root.add_child(main)
+		for i in 4:
+			await get_tree().process_frame
+		var cam: Camera3D = main.backdrop_cam
+		var at := cam.unproject_position(main.SEAT_POS + Vector3(-0.4, 1.0, 0))
+		check(at.x > view.x * 0.03, "%d x %d: the hero by the fire is on screen" % [sz.x, sz.y], "x %.0f of %.0f" % [at.x, view.x])
+		main.queue_free()
+		await get_tree().process_frame
+	check(near(wide[Vector2i(2048, 1536)], wide[Vector2i(1920, 1080)], 0.01), "a 4:3 screen is as wide as a 16:9 one")
+	get_tree().root.size = was
+	await get_tree().process_frame
+
+
+## Normal went from "gentle" to "nothing can hurt you" by wave 10. It now starts gentle and closes in on Hard.
+func test_normal_grows_into_the_waves() -> void:
+	section("Normal starts gentle and gets close to Hard by the last wave")
+	var share := {}
+	for w in [3, 12, 20]:
+		var foe := {}
+		for tier in ["normal", "hard"]:
+			var r := Run.new()
+			r.setup("vanguard", w, Modes.config("classic", tier))
+			get_tree().root.add_child(r)
+			await get_tree().process_frame
+			var e := r.spawn_enemy("gnawer", Vector3(5, 0, 0))
+			var c := r.spawn_enemy("ironhulk", Vector3(-5, 0, 0))
+			c.make_captain()
+			foe[tier] = [e.max_hp, e.atk_dmg, c.max_hp, c.atk_dmg]
+			await free_run(r)
+		share[w] = []
+		for i in 4:
+			share[w].append(foe["normal"][i] / foe["hard"][i])
+	var t: Dictionary = Modes.TIERS["normal"]
+	for i in 4:
+		var what: String = ["foe health", "foe damage", "captain health", "captain damage"][i]
+		check(near(share[3][i], float(t["hp"]) if i % 2 == 0 else float(t["dmg"]), 0.005), "%s on wave 3 is the tier's (%.2f of Hard)" % [what, share[3][i]])
+		check(share[12][i] > share[3][i] + 0.05 and share[12][i] < share[20][i] - 0.05, "%s grows on the way (%.2f on wave 12)" % [what, share[12][i]])
+		check(share[20][i] >= 0.9 and share[20][i] < 1.0, "%s on wave 20 is a notch below Hard (%.2f)" % [what, share[20][i]])
+
+
+## From depth 7 on nothing in Delve could hurt a built hero, and the last boss was weaker than its own guards: the hero
+## brings relics and streak levels down with them, the foes brought nothing.
+func test_deeper_is_meaner() -> void:
+	section("the deeper, the meaner: Delve foes and bosses keep up with the hero")
+	var foe := func(r: Run, kind: String, w: int, cap := false) -> Array:
+		var e := r.spawn_enemy(kind, Vector3(5, 0, 0), w)
+		if cap:
+			e.make_captain()
+		return [e.max_hp, e.atk_dmg]
+	var arena := {}
+	for w in [6, 20]:
+		var r := make_run("vanguard", w)
+		await get_tree().process_frame
+		arena[w] = [foe.call(r, "gnawer", w), foe.call(r, "ironhulk", w, true)]
+		await free_run(r)
+	for w in [6, 20]:
+		var r := make_delve("vanguard", w)
+		await get_tree().process_frame
+		start_wave(r)
+		var got := [foe.call(r, "gnawer", w), foe.call(r, "ironhulk", w, true)]
+		for i in 2:
+			var hp: float = got[i][0] / arena[w][i][0]
+			var dmg: float = got[i][1] / arena[w][i][1]
+			var who: String = ["a Gnawer", "a captain"][i]
+			if w == 6:
+				check(near(hp, 1.0) and near(dmg, 1.0), "%s on depth 3 is the one from Survival (%.2f health, %.2f damage)" % [who, hp, dmg])
+			else:
+				check(hp >= 1.15 and dmg >= 1.3, "%s on depth 10 is meaner than in Survival (%.2f health, %.2f damage)" % [who, hp, dmg])
+		r.hero.pos = r.delve.lair_pos
+		for i in 40:
+			r.hero.hp = r.hero.max_hp
+			r._step(0.05)
+			if not r.delve.guardians.is_empty():
+				break
+		check(not r.delve.guardians.is_empty(), "the guardian of depth %d appears" % (w / 2))
+		if not r.delve.guardians.is_empty():
+			var b: Enemy = r.delve.guardians[0]
+			var home: int = Delve.BOSS_HOME[b.kind]
+			var hp: float = b.max_hp / float(DB.ENEMIES[b.kind]["hp"])
+			check(hp >= 0.99 * DB.hp_mult(w) / DB.hp_mult(home), "%s has the health of depth %d, not of wave %d (%.2f of home)" % [b.kind, w / 2, home, hp])
+		await free_run(r)
+
+
+## Every depth had packs of 3 to 6, so a built hero met five foes at a time where Survival throws thirty.
+func test_deep_packs_are_bigger() -> void:
+	section("deep packs are bigger, the first depths stay as they were")
+	for w in [2, 6, 16, 20]:
+		var r := make_delve("vanguard", w)
+		await get_tree().process_frame
+		start_wave(r)
+		var sizes := []
+		var used := {}
+		for pk in r.delve.packs:
+			if not pk.get("lair", false):
+				sizes.append(pk["units"].size())
+				for i in r.delve.rooms.size():
+					if (r.delve.rooms[i]["rect"] as Rect2i).has_point(Delve.cell_of(pk["units"][0].pos)):
+						used[i] = true
+		sizes.sort()
+		var mid: int = sizes[sizes.size() / 2]
+		if w <= 6:
+			check(mid <= 4, "depth %d: packs of %d" % [w / 2, mid], str(sizes))
+		else:
+			check(mid >= w / 2, "depth %d: packs of %d" % [w / 2, mid], str(sizes))
+		check(used.size() * 2 >= sizes.size(), "no room holds more than two packs (%d packs in %d rooms)" % [sizes.size(), used.size()])
+		await free_run(r)
+
+
+## A new player who tapped + before the coach asked was left on "Learn a skill" with no point to spend.
+func test_training_never_gets_stuck() -> void:
+	section("training goes on when the player is ahead of the coach")
+	var r := Run.new()
+	r.setup("ashwarden", 1, Modes.config("training"))
+	get_tree().root.add_child(r)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var t = r.tutorial
+	r.rank_up(0)                       # the + button is there from the start
+	t._on_action()
+	await steps(r, 40)
+	r.hero.pos = t.MOVE_SPOT
+	await steps(r, 80)
+	check(t.step_id() == "cast", "a skill learned early counts: the coach moves on to casting", t.step_id())
+	await free_run(r)
+
+
+## Practice and Training have no lives to lose: the HUD shows that, the shop said 99.
+func test_endless_lives_in_the_shop() -> void:
+	section("lives read the same in the shop and on the HUD")
+	for mode in ["training", "practice", "classic"]:
+		var r := Run.new()
+		r.setup("ashwarden", 1, Modes.config(mode))
+		get_tree().root.add_child(r)
+		await get_tree().process_frame
+		r.hud.open_shop()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var want: String = r.hud.lives_label.text
+		var got: String = (r.hud.shop.inv_row.get_children().back() as Label).text   # the line after the bag
+		check(got.strip_edges().ends_with(" " + want), "%s: %s lives in both" % [mode, want], got)
+		await free_run(r)
+
+
+func near(a: float, b: float, eps := 0.01) -> bool:
+	return absf(a - b) <= eps
+
+## Stone between the camera and the hero is cut away around the hero, not around the middle of the screen: near a wall
+## the view leans to the centre of the arena, so a hero behind a pillar there stayed hidden.
+func test_stone_opens_over_the_hero() -> void:
+	section("Pillars and walls open up over the hero, not over the screen's middle")
+	var r: Run = await quiet_arena("vanguard", 3)
+	r.hero.pos = Vector3(3, 0, 14)
+	await steps(r, 90)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var lean := Vector2(r.cam_focus.x - r.hero.pos.x, r.cam_focus.z - r.hero.pos.z).length()
+	check(lean > 1.5, "the view leans to the centre here", "lean %.2f" % lean)
+	var m: ShaderMaterial = Art.SH.occluder_mats[0]
+	var at: Vector3 = m.get_shader_parameter("occ_b")
+	var off := Vector2(at.x - r.hero.pos.x, at.z - r.hero.pos.z).length()
+	check(off < 0.3, "the opening is on the hero", "off by %.2f m" % off)
+	await free_run(r)
+
+
+## Between the lessons of the training (and while a cleared wave fades out) the HUD counted "0 left".
+func test_hud_counts_only_real_foes() -> void:
+	section("the HUD counts foes only while there are some")
+	var r: Run = await quiet_arena("vanguard", 3)
+	await get_tree().process_frame
+	check(r.hud.left_label.text == L.f("%d left", [1]), "one foe still to come", r.hud.left_label.text)
+	r.spawn_queue.clear()
+	r.phase = "clear"
+	r.hud._process(0.0)
+	check(r.phase == "clear" and r.hud.left_label.text == "", "none left: no counter", "%s: %s" % [r.phase, r.hud.left_label.text])
+	await free_run(r)

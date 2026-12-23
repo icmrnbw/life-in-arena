@@ -3,6 +3,7 @@ extends HeroKit
 ## Sunbeam (channel), Solar Flare, Sanctum, Dawn Lance.
 
 const SUN := Color(1.0, 0.88, 0.45)
+const SHELTER := 0.7      # share of a hit that lands on her inside Sanctum
 
 var radiance := 0.0
 var beam := {}            # {dir, t, tick, fx}
@@ -27,6 +28,10 @@ func can_attack() -> bool:
 	return not channeling()
 
 
+func incoming_damage(a: float, _src: Unit) -> float:
+	return a * (SHELTER if in_sanctum() else 1.0)
+
+
 ## Flare and Sanctum can be woven into a Sunbeam (Dawn Lance replaces it); the Dawn Lance wind-up allows only Sanctum.
 func can_cast(slot: int) -> bool:
 	if not lance.is_empty():
@@ -42,7 +47,7 @@ func smart_aim(slot: int) -> Dictionary:
 			var c := run.best_cluster(hero.pos, 11.0 if slot == 0 else 20.0, 2.0)
 			if not c.is_empty():
 				return {"dir": run._flat(c["pos"] - hero.pos).normalized(), "point": c["pos"]}
-			var n := run.nearest_enemy(hero.pos, 16.0)
+			var n := run.nearest_in_sight(hero.pos, 16.0)
 			if n:
 				return {"dir": run._flat(n.pos - hero.pos).normalized(), "point": n.pos}
 		1:
@@ -71,6 +76,8 @@ func cast(slot: int, aim: Dictionary) -> bool:
 			var r: float = DB.SKILLS["sanctum"]["radius"]
 			sanctum = {"pos": hero.pos, "r": r, "t": 6.0, "fx": run.fx("zone", {"pos": hero.pos, "radius": r, "duration": 6.0, "color": SUN})}
 			run.fx("ring_burst", {"pos": hero.pos, "radius": r, "color": SUN})
+			for e in run.enemies_in_radius(hero.pos, r):
+				shove(e, e.pos - hero.pos, 14.0)
 			return true
 		3:
 			_end_beam()
@@ -233,7 +240,7 @@ func bot_wants(slot: int) -> bool:
 		2:
 			return run.count_enemies(hero.pos, 10.0) >= 3 or hero.hp < hero.max_hp * 0.6
 		3:
-			return radiance >= 60.0 and (run.count_enemies(hero.pos, 20.0) >= 6 or (run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 18.0) != null))
+			return radiance >= 60.0 and (run.count_enemies(hero.pos, 20.0) >= 6 or (run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 18.0) != null))
 	return false
 
 

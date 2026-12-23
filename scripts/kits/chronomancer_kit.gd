@@ -28,7 +28,7 @@ func hit(e: Unit, amount: float, tag: String, opts := {}) -> float:
 func smart_aim(slot: int) -> Dictionary:
 	match slot:
 		0:
-			var n := run.nearest_enemy(hero.pos, 11.0)
+			var n := run.nearest_in_sight(hero.pos, 11.0)
 			for b in run.boss_units:
 				if b.alive and run._flat(b.pos - hero.pos).length() < 11.0:
 					n = b
@@ -46,7 +46,7 @@ func cast(slot: int, aim: Dictionary) -> bool:
 		0:
 			var d := aim_dir(aim)
 			hero.face(d)
-			var t := run.nearest_enemy(hero.pos + d * 4.0, 6.0)
+			var t := run.nearest_in_sight(hero.pos + d * 4.0, 6.0)
 			var dmg := 60.0 + 45.0 * rank(0) + 1.2 * hero.int_v
 			run.fire_projectile("time_bolt", hero.pos + Vector3(0, 1.3, 0), null, d, 20.0, 0.0, 0, hero, "Time Bolt",
 				{"dtype": "magic", "color": TIME, "life": 0.6, "hit_r": 0.01})
@@ -199,7 +199,7 @@ func hud_meter() -> Dictionary:
 func bot_wants(slot: int) -> bool:
 	match slot:
 		0:
-			return run.nearest_enemy(hero.pos, 11.0) != null
+			return run.nearest_in_sight(hero.pos, 11.0) != null
 		1:
 			var c := run.best_cluster(hero.pos, 10.0, 3.5)
 			return not c.is_empty() and int(c["count"]) >= 3
@@ -209,5 +209,5 @@ func bot_wants(slot: int) -> bool:
 			var old: Array = history[0]
 			return hero.hp < hero.max_hp * 0.4 and old[2] > hero.hp + hero.max_hp * 0.15
 		3:
-			return run.count_enemies(hero.pos, 8.0) >= 6 or (run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 10.0) != null)
+			return run.count_enemies(hero.pos, 8.0) >= 6 or (run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 10.0) != null)
 	return false

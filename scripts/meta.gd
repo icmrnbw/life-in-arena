@@ -239,15 +239,20 @@ const WEEKLY := {
 const DAILY_COUNT := 3
 
 
-## Days since 1970 (UTC), and the week they fall in. Tests pass `now` to step through days.
+## The player's own clock, so that bounties and the Daily Run change at the same midnight.
+static func _now() -> int:
+	return int(Time.get_unix_time_from_system()) + int(Time.get_time_zone_from_system()["bias"]) * 60
+
+
+## The day and the week. Tests pass `now` to step through days.
 static func day_key(now := -1) -> String:
-	var t := int(Time.get_unix_time_from_system()) if now < 0 else now
+	var t := _now() if now < 0 else now
 	var d := Time.get_date_dict_from_unix_time(t)
 	return "%04d-%02d-%02d" % [d["year"], d["month"], d["day"]]
 
 
 static func week_key(now := -1) -> String:
-	var t := int(Time.get_unix_time_from_system()) if now < 0 else now
+	var t := _now() if now < 0 else now
 	# weeks start on Monday: 1970-01-01 was a Thursday
 	return "W%d" % int((t / 86400 + 3) / 7)
 

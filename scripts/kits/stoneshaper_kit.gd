@@ -4,6 +4,7 @@ extends HeroKit
 ## Rock Shove, Stone Ridge, Quake, Avalanche.
 
 const SAND := Color(0.95, 0.68, 0.38)
+const SHOVE_R := 3.6
 
 var flying := {}        # Enemy -> {"t": s, "dmg": impact damage, "depth": chain depth}
 var ridges: Array = []  # run wall dicts
@@ -16,7 +17,7 @@ func incoming_damage(a: float, _src: Unit) -> float:
 
 
 func impact_dmg() -> float:
-	return 65.0 + 45.0 * maxi(1, rank(0)) + 1.0 * hero.str_v
+	return 65.0 + 45.0 * maxi(1, rank(0)) + 1.15 * hero.str_v
 
 
 func launch(e: Unit, dir: Vector3, strength: float, depth := 0) -> void:
@@ -29,11 +30,14 @@ func launch(e: Unit, dir: Vector3, strength: float, depth := 0) -> void:
 func smart_aim(slot: int) -> Dictionary:
 	match slot:
 		0:
-			# shove the nearest foe toward the closest pillar or wall behind it, if any
-			var n := run.nearest_enemy(hero.pos, 5.0)
+			var n := run.nearest_in_sight(hero.pos, 5.0)
 			if n:
-				return {"dir": run._flat(n.pos - hero.pos).normalized(), "point": n.pos}
+				return {"dir": _best_shove(run._flat(n.pos - hero.pos).normalized()), "point": n.pos}
 		1:
+			var caster := _nearest_caster()
+			if caster:
+				var dc := run._flat(caster.pos - hero.pos)
+				return {"point": hero.pos + dc.normalized() * clampf(dc.length() * 0.35, 2.0, 4.0), "dir": dc.normalized()}
 			var c := run.best_cluster(hero.pos, 12.0, 3.5)
 			if not c.is_empty():
 				var d: Vector3 = run._flat(c["pos"] - hero.pos)
@@ -45,6 +49,49 @@ func smart_aim(slot: int) -> Dictionary:
 				var d2: Vector3 = run._flat(c2["pos"] - hero.pos)
 				return {"dir": d2.normalized(), "point": c2["pos"]}
 	return {"point": hero.pos + hero.facing * 4.0, "dir": hero.facing}
+
+
+## The Hexcaster to take cover from, if one is close enough to shoot.
+func _nearest_caster() -> Enemy:
+	var best: Enemy = null
+	var bd := 13.0
+	for e in run.enemies:
+		if e is Enemy and e.alive and e.kind == "hexcaster" and not e.dormant:
+			var d := run._flat(e.pos - hero.pos).length()
+			if d < bd and run.in_sight(hero.pos, e.pos):
+				bd = d
+				best = e
+	return best
+
+
+func _ridge_up() -> bool:
+	return ridges.any(func(w): return w["t"] > 0.0)
+
+
+## The nearest foe lies along `d`. Turning the shove a little may send it, or its friends, into a pillar or a wall:
+## the best of seven directions that still catch it.
+func _best_shove(d: Vector3) -> Vector3:
+	var best := d
+	var bv := -1.0
+	for deg in [0.0, 15.0, -15.0, 30.0, -30.0, 45.0, -45.0]:
+		var t := d.rotated(Vector3.UP, deg_to_rad(deg))
+		var v: float = -absf(deg) * 0.01
+		for e in enemies_in_cone(hero.pos, t, SHOVE_R, 100.0):
+			v += 1.0
+			var path := _shove_dir(e, t)
+			for i in range(1, 8):
+				if _hard_at(e.pos + path * (i * 0.5), e.radius):
+					v += 2.0
+					break
+		if v > bv:
+			bv = v
+			best = t
+	return best
+
+
+## A foe flies mostly along the aim, a little away from the hero.
+func _shove_dir(e: Unit, d: Vector3) -> Vector3:
+	return (d * 0.75 + run._flat(e.pos - hero.pos).normalized() * 0.25).normalized()
 
 
 func aim_spec(slot: int) -> Dictionary:
@@ -80,13 +127,11 @@ func cast(slot: int, aim: Dictionary) -> bool:
 func _shove(aim: Dictionary) -> bool:
 	var d := aim_dir(aim)
 	hero.face(d)
-	run.fx("cone", {"pos": hero.pos, "dir": d, "range": 3.6, "angle": 100.0, "color": SAND})
-	var dmg := 45.0 + 30.0 * rank(0) + 0.65 * hero.str_v
-	for e in enemies_in_cone(hero.pos, d, 3.6, 100.0):
+	run.fx("cone", {"pos": hero.pos, "dir": d, "range": SHOVE_R, "angle": 100.0, "color": SAND})
+	var dmg := 45.0 + 30.0 * rank(0) + 0.8 * hero.str_v
+	for e in enemies_in_cone(hero.pos, d, SHOVE_R, 100.0):
 		run.damage(e, dmg, hero, "Rock Shove", "phys", {"color": SAND})
-		# push mostly along the aim, a little away from the hero
-		var away := run._flat(e.pos - hero.pos).normalized()
-		launch(e, (d * 0.75 + away * 0.25).normalized(), 15.0)
+		launch(e, _shove_dir(e, d), 15.0)
 	run.shake(0.15)
 	return true
 
@@ -115,7 +160,7 @@ func _quake() -> bool:
 	var r: float = DB.SKILLS["quake"]["range"]
 	run.fx("ring_burst", {"pos": hero.pos, "radius": r, "color": SAND})
 	run.fx("slam", {"pos": hero.pos, "radius": r, "color": SAND})
-	var dmg := 55.0 + 40.0 * rank(2) + 0.75 * hero.str_v
+	var dmg := 55.0 + 40.0 * rank(2) + 0.95 * hero.str_v
 	for e in run.enemies_in_radius(hero.pos, r):
 		run.damage(e, dmg, hero, "Quake", "phys", {"color": SAND})
 		if e.alive:
@@ -144,7 +189,7 @@ func _tick_boulder(dt: float) -> void:
 	var b: Vector3 = a + boulder["dir"] * step
 	boulder["left"] -= step
 	var stop: bool = boulder["left"] <= 0.0
-	if run.arena.solid_at(b, 0.9):
+	if run.solid_at(b, 0.9):
 		stop = true
 	if Vector2(b.x, b.z).length() > run.arena_r() - 1.2:
 		stop = true
@@ -177,18 +222,20 @@ func _tick_boulder(dt: float) -> void:
 		boulder = {}
 
 
+## A body of radius r at p touches something hard: a pillar, Delve's rock, the outer wall, a ridge or a barrel.
+func _hard_at(p: Vector3, r: float) -> bool:
+	if run.solid_at(p, r + 0.3) or Vector2(p.x, p.z).length() > run.arena_r() - r - 0.6:
+		return true
+	for w in run.walls:
+		if run._flat(p - Run.seg_closest(p, w["a"], w["b"])).length() < r + 0.55:
+			return true
+	return run.barrels != null and run.barrels.barrel_near(p, r + 0.2) != null
+
+
 ## True when `e` (moving) has run into something solid; returns the foe it hit, if any, via `other`.
 func _impact(e: Unit, other: Array) -> bool:
 	var p := e.pos
-	if run.arena.solid_at(p, e.radius + 0.3):
-		return true
-	if Vector2(p.x, p.z).length() > run.arena_r() - e.radius - 0.6:
-		return true
-	for w in run.walls:
-		var c := Run.seg_closest(p, w["a"], w["b"])
-		if run._flat(p - c).length() < e.radius + 0.55:
-			return true
-	if run.barrels and run.barrels.barrel_near(p, e.radius + 0.2) != null:
+	if _hard_at(p, e.radius):
 		return true
 	var kv := run._flat(e.knock)
 	for o in run.enemies_in_radius(p, e.radius + 0.6):
@@ -249,7 +296,9 @@ func bot_wants(slot: int) -> bool:
 		0:
 			return run.count_enemies(hero.pos, 3.5) >= 1
 		1:
-			if run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 9.0) != null:
+			if _ridge_up():
+				return false
+			if _nearest_caster() != null or (run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 9.0) != null):
 				return true
 			return run.count_enemies(hero.pos, 9.0) >= 5
 		2:

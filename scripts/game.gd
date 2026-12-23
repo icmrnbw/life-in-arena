@@ -17,7 +17,8 @@ const QUALITY := {"high": {"name": "High", "scale": 1.0, "fps": 60}, "balanced":
 const QUALITY_ORDER := ["high", "balanced", "saver"]
 ## Where the Feedback button goes. Swap for a Google Form link when there is one; "{v}" and "{model}" are filled in.
 const FEEDBACK_URL := "https://github.com/icmrnbw/life-in-arena/issues/new?title=Feedback%20{v}&body=Version%3A%20{v}%0APhone%3A%20{model}%0A%0AWhat%20happened%20or%20what%20would%20you%20change%3F%0A"
-const PRIVACY_URL := "https://github.com/icmrnbw/life-in-arena/blob/main/PRIVACY.md"
+## The policy as it stood at 1.0.0: a release tag never moves or disappears. Point it at a newer tag if the text changes.
+const PRIVACY_URL := "https://github.com/icmrnbw/life-in-arena/blob/v1.0.0/PRIVACY.md"
 var paused_by_shop := false
 var run: Run = null
 var last_result := ""
@@ -168,6 +169,14 @@ func apply_settings() -> void:
 		vp.scaling_3d_scale = float(q["scale"])
 	if not (autoplay or args.has("hero")):
 		Engine.max_fps = int(q["fps"])
+
+
+## Screens squarer than 16:9 (tablets, unfolded phones) get a taller view, not a narrower one: whatever a 16:9 screen
+## shows from side to side stays in frame.
+func fit_camera(cam: Camera3D, fov: float) -> void:
+	var view := get_viewport().get_visible_rect().size
+	var squeeze := (16.0 / 9.0) * view.y / maxf(1.0, view.x)
+	cam.fov = fov if squeeze <= 1.0 else rad_to_deg(2.0 * atan(tan(deg_to_rad(fov * 0.5)) * squeeze))
 
 
 ## A short buzz on big hits, slams and blasts, when Vibration is on (phones only).

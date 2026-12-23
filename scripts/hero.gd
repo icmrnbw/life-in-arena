@@ -95,6 +95,8 @@ func recalc(fill := false) -> void:
 		item_stats[k] = item_stats.get(k, 0.0) + float(blessing[k])
 	for k in perks:
 		item_stats[k] = item_stats.get(k, 0.0) + float(perks[k])
+	if item_stats.has("prime"):
+		item_stats[data["primary"]] = item_stats.get(data["primary"], 0.0) + float(item_stats["prime"])
 	var lv := float(level - 1)
 	str_v = data["str"] + data["str_g"] * lv + bonus["str"] + item_stats.get("str", 0.0)
 	agi_v = data["agi"] + data["agi_g"] * lv + bonus["agi"] + item_stats.get("agi", 0.0)
@@ -177,16 +179,16 @@ func attack_interval() -> float:
 
 
 func add_xp(amount: float) -> bool:
-	if level >= 20:
+	if level >= DB.MAX_LEVEL:
 		return false
 	xp += amount
 	var leveled := false
-	while level < 20 and xp >= DB.xp_to_next(level):
+	while level < DB.MAX_LEVEL and xp >= DB.xp_to_next(level):
 		xp -= DB.xp_to_next(level)
 		level += 1
 		skill_points += 1
 		leveled = true
-	if level >= 20:
+	if level >= DB.MAX_LEVEL:
 		xp = 0.0
 	if leveled:
 		var frac_hp := hp / maxf(1.0, max_hp)
@@ -197,7 +199,7 @@ func add_xp(amount: float) -> bool:
 
 
 func xp_frac() -> float:
-	if level >= 20:
+	if level >= DB.MAX_LEVEL:
 		return 1.0
 	return clampf(xp / DB.xp_to_next(level), 0.0, 1.0)
 

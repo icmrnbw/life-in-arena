@@ -47,7 +47,7 @@ func smart_aim(slot: int) -> Dictionary:
 		var c := run.best_cluster(hero.pos, 3.4, 2.0)
 		if not c.is_empty():
 			return {"dir": run._flat(c["pos"] - hero.pos).normalized(), "point": c["pos"]}
-		var n := run.nearest_enemy(hero.pos, 6.0)
+		var n := run.nearest_in_sight(hero.pos, 6.0)
 		if n:
 			return {"dir": run._flat(n.pos - hero.pos).normalized(), "point": n.pos}
 	return {"point": hero.pos + hero.facing * 3.0, "dir": hero.facing}
@@ -193,11 +193,11 @@ func hud_meter() -> Dictionary:
 func bot_wants(slot: int) -> bool:
 	match slot:
 		0:
-			return run.count_enemies(hero.pos, 3.4) >= 2 or (run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 3.4) != null)
+			return run.count_enemies(hero.pos, 3.4) >= 2 or (run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 3.4) != null)
 		1:
 			return run.count_enemies(hero.pos, 5.5) >= 4
 		2:
 			return rage >= 45.0 and (hero.hp < hero.max_hp * 0.7 or run.count_enemies(hero.pos, 4.0) >= 4)
 		3:
-			return run.count_enemies(hero.pos, 5.0) >= 6 or (run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 5.0) != null)
+			return run.count_enemies(hero.pos, 5.0) >= 6 or (run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 5.0) != null)
 	return false

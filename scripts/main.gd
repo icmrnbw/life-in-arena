@@ -19,6 +19,7 @@ const FIRE_POS := Vector3(-4.0, 0, 72.0)
 const SEAT_POS := Vector3(-5.56, 0, 70.83)
 const CAM_POS := Vector3(-3.9, 2.3, 77.6)
 const CAM_LOOK := Vector3(-2.0, 1.0, 70.6)
+const CAM_FOV := 40.0
 
 
 func _ready() -> void:
@@ -81,6 +82,7 @@ func _ready() -> void:
 				if run:
 					run.stats["damage_by"] = {"Attack": 5200.0, "Ember Totem": 8100.0, "Ash Wall": 2300.0, "Tether Pull": 1900.0}
 					run.max_wave_reached = 7
+					run.slain_by = L.t("Hexcaster")
 					run._end_run("victory" if sc == "victory" else "defeat"))
 		"hud":
 			start_run(hero if hero != "" else "ashwarden", wave if Game.args.has("wave") else 3, _arg_cfg())
@@ -150,6 +152,9 @@ func _arg_cfg() -> Dictionary:
 	var c := Modes.config(Game.arg("mode", "classic"), Game.arg("tier", "hard"), extra)
 	if not Game.args.has("profile"):
 		c["counts"] = false
+	# --tune=hp:0.8,dmg:0.9 tries other tier numbers without touching Modes.TIERS (balance runs)
+	for kv in Game.arg("tune").split(",", false):
+		c[kv.get_slice(":", 0)] = float(kv.get_slice(":", 1))
 	# --allies=N: N AI ally heroes picked for the hero; --ally=<id>,<id>: exactly these
 	if Game.args.has("ally"):
 		c["ally_ids"] = Array(Game.arg("ally", "").split(",", false))
@@ -165,6 +170,7 @@ func _process(delta: float) -> void:
 		var off := Vector3(sin(_sway * 0.21) * 0.25, sin(_sway * 0.17) * 0.08, cos(_sway * 0.13) * 0.15)
 		backdrop_cam.position = CAM_POS + off
 		backdrop_cam.look_at(CAM_LOOK + off * 0.3, Vector3.UP)
+		Game.fit_camera(backdrop_cam, CAM_FOV)
 
 
 # ---------------------------------------------------------------- screens
@@ -206,7 +212,7 @@ func _ensure_backdrop() -> void:
 		if u.has_method("set_state"):
 			u.call("set_state", "sit")
 	backdrop_cam = Camera3D.new()
-	backdrop_cam.fov = 40.0
+	Game.fit_camera(backdrop_cam, CAM_FOV)
 	backdrop_cam.far = 200.0
 	backdrop.add_child(backdrop_cam)
 	backdrop_cam.position = CAM_POS

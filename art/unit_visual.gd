@@ -42,6 +42,8 @@ var _acc := 0.0
 var _flame: Node3D
 var _last_dissolve := -1.0
 var _last_boost := -1.0
+var _art: Node
+var _foe := true
 
 var R := {}
 var PO := {}
@@ -265,21 +267,23 @@ static func _quad_mesh() -> QuadMesh:
 	return _qm
 
 func _enter_tree() -> void:
-	if Engine.has_singleton("Art") or get_node_or_null("/root/Art") != null:
-		var art = get_node_or_null("/root/Art")
-		if art and art.has_method("_register_unit"):
-			art._register_unit(self)
+	_art = get_node_or_null("/root/Art")
+	_foe = P.get("enemy", true)
+	if _art and _art.has_method("_register_unit"):
+		_art._register_unit(self)
 
 func _exit_tree() -> void:
-	var art = get_node_or_null("/root/Art")
-	if art and art.has_method("_unregister_unit"):
-		art._unregister_unit(self)
+	if _art and _art.has_method("_unregister_unit"):
+		_art._unregister_unit(self)
 
 # ------------------------------------------------------------------ API
 
 ## Takes the weapon out of the hand (Skyspear's thrown spear) or gives it back.
 func show_weapon(on: bool) -> void:
 	weapon_shown = on
+	var i: int = bi.get("weapon_r", -1)
+	if i >= 0:
+		skel.set_bone_pose_scale(i, cur_s[i] if on else NO_SCALE)
 
 func set_state(s: String) -> void:
 	match s:
@@ -371,8 +375,7 @@ func _process(dt: float) -> void:
 	if not is_visible_in_tree():
 		return
 	# throttle big crowds: enemies animate at 30 Hz when the screen is busy
-	var art = get_node_or_null("/root/Art")
-	if art and P.get("enemy", true) and art.get("_unit_count") != null and int(art._unit_count) > 40:
+	if _foe and _art != null and _art._unit_count > 40:
 		_acc += dt
 		if (Engine.get_process_frames() + get_instance_id()) % 2 == 0:
 			return
@@ -491,17 +494,27 @@ func _overlay(anim: Dictionary, p: float, override: Dictionary) -> void:
 const NO_SCALE := Vector3(0.001, 0.001, 0.001)
 
 func _apply_pose(k: float) -> void:
+	# Most bones hold still in scale and position, so only what still moves goes to the skeleton.
 	for i in bnames.size():
 		var n := bnames[i]
-		var tq := Quaternion.from_euler(R.get(n, Vector3.ZERO))
-		cur_q[i] = (cur_q[i] as Quaternion).slerp(tq, k)
-		var tp: Vector3 = rest[i] + PO.get(n, Vector3.ZERO)
-		cur_p[i] = (cur_p[i] as Vector3).lerp(tp, k)
-		var ts: Vector3 = S.get(n, Vector3.ONE)
-		cur_s[i] = (cur_s[i] as Vector3).lerp(ts, k)
-		skel.set_bone_pose_rotation(i, cur_q[i])
-		skel.set_bone_pose_position(i, cur_p[i])
-		skel.set_bone_pose_scale(i, cur_s[i] if weapon_shown or n != "weapon_r" else NO_SCALE)
+		var q: Quaternion = cur_q[i]
+		var tq := Quaternion.from_euler(R[n]) if R.has(n) else Quaternion.IDENTITY
+		if not q.is_equal_approx(tq):
+			q = q.slerp(tq, k)
+			cur_q[i] = q
+			skel.set_bone_pose_rotation(i, q)
+		var v: Vector3 = cur_p[i]
+		var tv: Vector3 = rest[i] + PO[n] if PO.has(n) else rest[i]
+		if not v.is_equal_approx(tv):
+			v = v.lerp(tv, k)
+			cur_p[i] = v
+			skel.set_bone_pose_position(i, v)
+		v = cur_s[i]
+		tv = S[n] if S.has(n) else Vector3.ONE
+		if not v.is_equal_approx(tv):
+			v = v.lerp(tv, k)
+			cur_s[i] = v
+			skel.set_bone_pose_scale(i, v if weapon_shown or n != "weapon_r" else NO_SCALE)
 
 # ------------------------------------------------------------------ loops
 

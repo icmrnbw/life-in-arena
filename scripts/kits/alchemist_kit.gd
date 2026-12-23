@@ -48,7 +48,7 @@ func smart_aim(slot: int) -> Dictionary:
 			var c := run.best_cluster(hero.pos, DB.SKILLS[hero.skill_ids[slot]]["range"], rr)
 			if not c.is_empty():
 				return {"point": c["pos"]}
-			var n := run.nearest_enemy(hero.pos, 10.0)
+			var n := run.nearest_in_sight(hero.pos, 10.0)
 			if n:
 				return {"point": n.pos}
 	return {"point": hero.pos + hero.facing * 5.0, "dir": hero.facing}
@@ -211,7 +211,7 @@ func bot_wants(slot: int) -> bool:
 			var c2 := run.best_cluster(hero.pos, 11.0, 3.0)
 			return not c2.is_empty() and (int(c2["count"]) >= 3 or run.boss_units.size() > 0)
 		2:
-			return hero.hp < hero.max_hp * 0.6 or run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 9.0) != null
+			return hero.hp < hero.max_hp * 0.6 or run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 9.0) != null
 		3:
 			var c3 := run.best_cluster(hero.pos, 10.0, 4.0)
 			return not c3.is_empty() and (int(c3["count"]) >= 6 or run.boss_units.size() > 0)

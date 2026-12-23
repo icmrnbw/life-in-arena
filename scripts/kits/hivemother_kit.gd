@@ -57,7 +57,7 @@ func smart_aim(slot: int) -> Dictionary:
 		var c := run.best_cluster(hero.pos, 14.0, 3.5)
 		if not c.is_empty():
 			return {"point": c["pos"], "dir": run._flat(c["pos"] - hero.pos).normalized()}
-		var n := run.nearest_enemy(hero.pos, 16.0)
+		var n := run.nearest_in_sight(hero.pos, 16.0)
 		if n:
 			return {"point": n.pos, "dir": run._flat(n.pos - hero.pos).normalized()}
 		return {"point": hero.pos + hero.facing * 5.0, "dir": hero.facing}
@@ -67,7 +67,7 @@ func smart_aim(slot: int) -> Dictionary:
 func cast(slot: int, aim: Dictionary) -> bool:
 	match slot:
 		0:
-			return _hatch(2)
+			return _hatch(2 if rank(0) < 3 else 3)
 		1:
 			return _rally(aim)
 		2:
@@ -87,10 +87,10 @@ func _hatch(n: int) -> bool:
 		p = run.resolve_pos(hero, p, hero.pos)
 		var b := run.spawn_summon("broodling", p)
 		b.radius = clampf(b.radius, 0.25, 0.5)
-		b.max_hp = 75.0 + 35.0 * rank(0) + 7.0 * hero.level
+		b.max_hp = 75.0 + 35.0 * rank(0) + 9.0 * hero.level
 		b.hp = b.max_hp
 		b.armor = 1.0 + hero.level * 0.2
-		b.atk_dmg = 7.0 + 4.5 * rank(0) + 0.38 * hero.int_v
+		b.atk_dmg = 7.0 + 4.5 * rank(0) + 0.46 * hero.int_v
 		b.atk_time = 1.0
 		b.atk_range = 0.9
 		b.base_speed = 6.4
@@ -303,7 +303,7 @@ func on_rank_up(slot: int) -> void:
 			var mh := 75.0 + 35.0 * rank(0) + 7.0 * hero.level
 			b.hp += mh - b.max_hp
 			b.max_hp = mh
-			b.atk_dmg = 7.0 + 4.5 * rank(0) + 0.38 * hero.int_v
+			b.atk_dmg = 7.0 + 4.5 * rank(0) + 0.46 * hero.int_v
 
 
 func hud_meter() -> Dictionary:

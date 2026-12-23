@@ -70,6 +70,7 @@ var phase := "prep"
 var wave := 1
 var prep_t := DB.FIRST_PREP_TIME
 var wave_time := 0.0
+var wave_hp_low := 1.0      # the hero's lowest HP share this wave (bot reports use it to judge difficulty)
 var phase_t := 0.0
 var lives := DB.START_LIVES
 var gold := DB.START_GOLD
@@ -101,6 +102,13 @@ var sim_us_busy_sum := 0.0
 var sim_busy_frames := 0
 var _fountain_fx_t := 0.0
 var _grid := {}
+var _sep_x := PackedFloat32Array()      # _separate(): positions, radii and pushes of the crowd, by index
+var _sep_z := PackedFloat32Array()
+var _sep_r := PackedFloat32Array()
+var _sep_px := PackedFloat32Array()
+var _sep_pz := PackedFloat32Array()
+const CAM_FOV := 45.0
+const SEP_AHEAD: Array[Vector2i] = [Vector2i(1, -1), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1)]
 var _tgrid := {}
 var _tgrid_step := -1
 var _step_n := 0
@@ -172,7 +180,7 @@ func _ready() -> void:
 	if Art.has_method("set_fx_root"):
 		Art.set_fx_root(fx_root)
 	camera = Camera3D.new()
-	camera.fov = 45.0
+	Game.fit_camera(camera, CAM_FOV)
 	camera.far = 300.0
 	add_child(camera)
 	camera.current = true
@@ -298,7 +306,7 @@ func _restore(s: Dictionary) -> void:
 
 ## Level, attributes, Training ranks, items and skill ranks of `h` from a saved state.
 func _restore_hero(h: Hero, s: Dictionary) -> void:
-	h.level = clampi(int(s.get("level", 1)), 1, 20)
+	h.level = clampi(int(s.get("level", 1)), 1, DB.MAX_LEVEL)
 	h.xp = float(s.get("xp", 0.0))
 	h.skill_points = int(s.get("skill_points", 0))
 	var b: Dictionary = s.get("bonus", {})
@@ -469,7 +477,7 @@ func enemies_in_radius(p: Vector3, r: float, include_hidden := false) -> Array:
 	return out
 
 
-func nearest_enemy(p: Vector3, max_r: float) -> Unit:
+func nearest_enemy(p: Vector3, max_r: float, seen_only := false) -> Unit:
 	var best: Unit = null
 	var bd := max_r * max_r
 	for e in enemies:
@@ -478,10 +486,30 @@ func nearest_enemy(p: Vector3, max_r: float) -> Unit:
 		var dx: float = e.pos.x - p.x
 		var dz: float = e.pos.z - p.z
 		var d := dx * dx + dz * dz
-		if d < bd:
+		if d < bd and (not seen_only or in_sight(p, e.pos)):
 			bd = d
 			best = e
 	return best
+
+
+## The nearest foe a skill cast from p may pick by itself: in Delve, not one behind a wall.
+func nearest_in_sight(p: Vector3, max_r: float) -> Unit:
+	return nearest_enemy(p, max_r, true)
+
+
+## Nothing but open floor between two points. In the arena pillars don't count.
+func in_sight(a: Vector3, b: Vector3) -> bool:
+	return delve == null or not delve.active or delve.los(a, b)
+
+
+## Something solid within r of p: a pillar or its rubble, or Delve's rock.
+func solid_at(p: Vector3, r: float) -> bool:
+	return delve.solid_at(p, r) if delve and delve.active else arena.solid_at(p, r)
+
+
+## Something at p that stops a shot.
+func blocks_shot(p: Vector3) -> bool:
+	return arena.blocks_shot(p) or (delve != null and delve.blocks_shot(p))
 
 
 func count_enemies(p: Vector3, r: float) -> int:
@@ -526,7 +554,7 @@ func best_cluster(from: Vector3, max_range: float, radius: float) -> Dictionary:
 		var fx_: float = e.pos.x - from.x
 		var fz_: float = e.pos.z - from.z
 		var d2f := fx_ * fx_ + fz_ * fz_
-		if d2f > mr2:
+		if d2f > mr2 or not in_sight(from, e.pos):
 			continue
 		var score := 0.0
 		var centroid := Vector3.ZERO
@@ -797,13 +825,23 @@ func spawn_enemy(kind: String, p: Vector3, w := -1) -> Enemy:
 
 ## Tier / Daily Run multipliers on a freshly made enemy (Endless bosses also grow each lap).
 func _scale_enemy(e: Enemy) -> void:
-	var hm := hp_scale * (Modes.boss_hp_mult(e.wave) * float(cfg.get("boss_hp", 1.0)) if e.is_boss else 1.0) * party_hp_mult()
+	var hm := foe_hp_scale(e.wave) * (Modes.boss_hp_mult(e.wave) * float(cfg.get("boss_hp", 1.0)) if e.is_boss else 1.0) * party_hp_mult()
 	e.max_hp *= hm
 	e.hp = e.max_hp
-	e.atk_dmg *= dmg_scale
+	e.atk_dmg *= dmg_scale * tier_ramp(e.wave) * (delve.deep(Delve.DEEP_DMG) if delve else 1.0)
 	e.gold_val *= gold_scale
 	e.xp_val *= xp_scale
 	e.base_speed *= enemy_speed_mult
+
+
+## How far the tier's foe health and damage have grown by wave w (Normal closes in on Hard).
+func tier_ramp(w: int) -> float:
+	return lerpf(1.0, float(cfg.get("ramp", 1.0)), clampf(float(w - 5) / float(DB.TOTAL_WAVES - 5), 0.0, 1.0))
+
+
+## The tier's multiplier on foe health at wave w, and Delve's for the depth.
+func foe_hp_scale(w: int) -> float:
+	return hp_scale * tier_ramp(w) * (delve.deep(Delve.DEEP_HP) if delve else 1.0)
 
 
 ## Foes get tougher for every AI ally in the run.
@@ -826,7 +864,7 @@ func _roll_elite(e: Enemy) -> void:
 		"explosive", "warded":
 			chance = maxf(0.18, chance * 1.6)
 		"mutants":
-			chance = 0.5
+			chance = clampf(0.42 * float(cfg.get("elite", 1.0)), 0.28, 0.6)
 	if e.is_boss or e.support or e.captain or rng.randf() >= chance:
 		return
 	var affixes := DB.elite_affixes(maxi(wave, 4))
@@ -922,25 +960,28 @@ static func armor_factor(a: float) -> float:
 ## Share of a `dtype` hit that `t` takes after armor / magic resist. The hero's items cut through a foe's armor
 ## ("armor_pen", flat) and magic resist ("mres_pen", a share of it) for every hero-side source, summons included.
 func type_mult(t: Unit, dtype: String, src: Unit) -> float:
-	# an AI hero's own items count for its hits; summons use the player's
-	var who: Hero = null
-	if src is Hero:
-		who = src
-	elif src != null and src.team == 0:
-		who = hero
-	var pen := who != null and t.team != who.team
 	match dtype:
 		"phys":
 			var arm := t.armor
-			if pen and arm > 0.0:
-				arm = maxf(0.0, arm - float(who.item_stats.get("armor_pen", 0.0)))
+			if arm > 0.0:
+				arm = maxf(0.0, arm - _pen(t, src, "armor_pen"))
 			return armor_factor(arm)
 		"magic":
 			var mr := t.mres
-			if pen and mr > 0.0:
-				mr *= 1.0 - clampf(float(who.item_stats.get("mres_pen", 0.0)), 0.0, 1.0)
+			if mr > 0.0:
+				mr *= 1.0 - _pen(t, src, "mres_pen")
 			return 1.0 - clampf(mr, -1.0, 0.9)
 	return 1.0
+
+
+## What the items of the hero behind `src` ignore of a foe's defence ("armor_pen": points, "mres_pen": a share 0..1).
+## An AI hero's own items count for its hits; summons use the player's.
+func _pen(t: Unit, src: Unit, stat: String) -> float:
+	var who: Hero = src as Hero if src is Hero else (hero if src != null and src.team == 0 else null)
+	if who == null or t.team == who.team:
+		return 0.0
+	var v := float(who.item_stats.get(stat, 0.0))
+	return clampf(v, 0.0, 1.0) if stat == "mres_pen" else v
 
 
 func damage(t: Unit, amount: float, src: Unit, tag: String, dtype := "phys", opts := {}) -> float:
@@ -969,7 +1010,7 @@ func damage(t: Unit, amount: float, src: Unit, tag: String, dtype := "phys", opt
 	if t.team == 1 and tag in DB.FIRE_TAGS:
 		a *= weather.fire_mult()
 	if src is Hero and t.team != src.team:
-		a *= _hero_item_mult(t, opts, src)
+		a *= _hero_item_mult(t, tag, opts, src)
 	if delve and src != null and src.team == 0 and delve.exposed(t):
 		a *= Delve.EXPOSED   # Delve: foes standing in a lit room
 	if t.team == 1 and not t.is_boss and src != null and src.team == 0:
@@ -982,7 +1023,7 @@ func damage(t: Unit, amount: float, src: Unit, tag: String, dtype := "phys", opt
 	var tm := type_mult(t, dtype, src)
 	if t.team == 1 and not t.is_boss and src != null and src.team == 0:
 		if wave_rule == "spellward" and dtype == "magic" and not opts.get("attack", false):
-			tm = minf(tm, DB.SPELLWARD_MAGIC)
+			tm = minf(tm, 1.0 - (1.0 - DB.SPELLWARD_MAGIC) * (1.0 - _pen(t, src, "mres_pen")))
 	a *= tm
 	if t.team == 1 and t is Enemy:
 		a *= (t as Enemy).damage_taken_mult()
@@ -1016,6 +1057,7 @@ func damage(t: Unit, amount: float, src: Unit, tag: String, dtype := "phys", opt
 			fx("heal", {"pos": hero.pos})
 			return 0.0
 		stats["damage_taken"] += a
+		_hurt_by = [src, tag]
 		if opts.get("melee", false) and hero.reflect > 0.0 and src != null and src.alive:
 			damage(src, amount * hero.reflect, hero, "Bulwark Reflect", "magic")
 		if a > hero.max_hp * 0.08:
@@ -1068,6 +1110,8 @@ func damage(t: Unit, amount: float, src: Unit, tag: String, dtype := "phys", opt
 				t.burn_t = 3.0
 				t.burn_src = sh
 			_item_on_hit(t, a, amount, opts, sh)
+		elif sh.item_stats.get("spell_heal", 0.0) > 0.0 and is_skill_hit(tag, opts):
+			heal_unit(sh, (a + minf(0.0, t.hp)) * float(sh.item_stats["spell_heal"]), false)   # no healing from overkill
 		if opts.has("heal_hero_frac") and sh.alive:
 			heal_unit(sh, a * float(opts["heal_hero_frac"]), false)
 	elif src != null and src.team == 0 and opts.has("heal_hero_frac") and hero.alive:
@@ -1077,10 +1121,17 @@ func damage(t: Unit, amount: float, src: Unit, tag: String, dtype := "phys", opt
 	return a
 
 
-## Damage bonuses from the hero's items on this hit (Hawkeye Lens long shots, Lantern in Fog / Blood Moon).
-func _hero_item_mult(t: Unit, opts: Dictionary, h: Hero) -> float:
+## A hero's skill or summon struck, not the weapon and not another item (summons strike in their hero's name).
+static func is_skill_hit(tag: String, opts: Dictionary) -> bool:
+	return not opts.get("attack", false) and not tag in DB.ITEM_TAGS
+
+
+## Damage bonuses from the hero's items on this hit (Runewood Staff on skills, Hawkeye Lens long shots, Lantern in Fog / Blood Moon).
+func _hero_item_mult(t: Unit, tag: String, opts: Dictionary, h: Hero) -> float:
 	var st: Dictionary = h.item_stats
 	var m := 1.0 + float(st.get("dmg_pct", 0.0))   # Delve relics and the Blood Shrine
+	if st.get("spell", 0.0) > 0.0 and is_skill_hit(tag, opts):
+		m *= 1.0 + float(st["spell"])
 	if st.get("lantern", 0.0) > 0.0:
 		m *= weather.lantern_mult()
 	if opts.get("attack", false) and not opts.get("melee", false) and st.get("far_shot", 0.0) > 0.0 \
@@ -1204,6 +1255,11 @@ func _kill_rest(t: Unit) -> void:
 		fx("death_burst", {"pos": t.pos, "size": t.radius * 2.0})
 
 
+## Lives as shown to the player: Practice and Training have none to lose.
+func lives_text() -> String:
+	return "∞" if mode in ["practice", "training"] else str(maxi(0, lives))
+
+
 func add_gold(g: int) -> void:
 	gold += g
 	stats["gold_earned"] += g
@@ -1212,19 +1268,37 @@ func add_gold(g: int) -> void:
 
 func _on_level_up() -> void:
 	fx("level_up", {"pos": hero.pos})
-	toast("Level %d! Skill point ready" % hero.level, Art.palette.get("xp", Color.MEDIUM_PURPLE))
+	var gain := L.f("Level %d! Skill point ready", [hero.level]) if hero.skill_points > 0 else L.f("Level %d! +%d to all attributes", [hero.level, 2])
+	toast(gain, Art.palette.get("xp", Color.MEDIUM_PURPLE))
 	Audio.play("level_up")
 
 
 func _log_wave(what: String) -> void:
 	var log: Array = get_meta("wave_log", [])
 	log.append({"wave": wave, "ev": what, "lvl": hero.level, "gold": gold, "t": snappedf(run_time, 0.1),
-		"wt": snappedf(wave_time, 0.1), "hp": snappedf(hero.hp / maxf(1.0, hero.max_hp), 0.01), "items": hero.items.size(),
+		"wt": snappedf(wave_time, 0.1), "hp": snappedf(hero.hp / maxf(1.0, hero.max_hp), 0.01), "low": snappedf(wave_hp_low, 0.01), "items": hero.items.size(),
 		"weather": weather.id if weather else ""})
+	if what == "death":
+		log[-1]["by"] = slain_by
 	set_meta("wave_log", log)
 
 
+var slain_by := ""          # what dealt the last blow, in the player's language
+var _hurt_by := [null, ""]  # source and tag of the hero's latest wound
+
+
+func _name_killer() -> void:
+	var src = _hurt_by[0]
+	if src is Enemy:
+		slain_by = (src as Enemy).shown_name()
+	elif src is Hero:
+		slain_by = src.data["name"]
+	else:
+		slain_by = L.t(_hurt_by[1])
+
+
 func _hero_died() -> void:
+	_name_killer()
 	_log_wave("death")
 	Game.crumb("hero died")
 	hero.dead = true
@@ -1239,11 +1313,15 @@ func _hero_died() -> void:
 	if lives <= 0:
 		phase = "dead"
 		phase_t = 2.5
-		banner_requested.emit("Fallen", "No lives remain")
+		banner_requested.emit("Fallen", _slain_line(L.t("No lives remain")))
 	else:
 		phase = "dead"
 		phase_t = 3.0
-		banner_requested.emit("You have fallen", L.f("Lives left: %d. Respawning in camp...", [lives]))
+		banner_requested.emit("You have fallen", _slain_line(L.f("Lives left: %d. Respawning in camp...", [lives])))
+
+
+func _slain_line(rest: String) -> String:
+	return rest if slain_by == "" else L.f("Slain by: %s.", [slain_by]) + " " + rest
 
 
 # ---------------------------------------------------------------- projectiles
@@ -1339,13 +1417,20 @@ func _tick_projectiles(dt: float) -> void:
 					_proj_hit(p, u)
 				done = true
 				break
-		if not done and pp.z < 30.0 and (arena.blocks_shot(pp) or (delve and delve.blocks_shot(pp))):
+		if not done and pp.z < 30.0 and blocks_shot(pp):
 			done = true
 			fx("hit", {"pos": pp})
 		# barrel stacks are cover from foe shots (the hero's own shots still fly over them)
 		if not done and p["team"] == 1 and barrels and pp.z < 30.0 and barrels.barrel_near(pp, 0.05) != null:
 			done = true
 			fx("hit", {"pos": pp, "color": p["opts"].get("color", Color(1, 1, 1))})
+		# so is a rock ridge
+		if not done and p["team"] == 1:
+			for w in walls:
+				if w["rock"] and _flat(pp - seg_closest(pp, w["a"], w["b"])).length() < 0.5:
+					done = true
+					fx("hit", {"pos": pp, "color": p["opts"].get("color", Color(1, 1, 1))})
+					break
 		if not done and p["life"] <= 0.0:
 			done = true
 		if not done and delve == null and Vector2(pp.x, pp.z).length() > DB.ARENA_R + 1.0 and pp.z < 30.0:
@@ -1411,7 +1496,7 @@ func _proj_hit(p: Dictionary, u: Unit) -> void:
 func add_wall(a: Vector3, b: Vector3, dur: float, dps: float, src: Unit, tag: String, fx_name := "ash_wall") -> Dictionary:
 	a.y = 0
 	b.y = 0
-	var w := {"a": a, "b": b, "t": dur, "dps": dps, "src": src, "tag": tag, "tick": 0.0,
+	var w := {"a": a, "b": b, "t": dur, "dps": dps, "src": src, "tag": tag, "tick": 0.0, "rock": fx_name == "stone_ridge",
 		"fx": fx(fx_name, {"from": a, "to": b, "duration": dur})}
 	walls.append(w)
 	return w
@@ -1503,9 +1588,11 @@ func resolve_pos(u: Unit, p: Vector3, old: Vector3) -> Vector3:
 	if delve and delve.active:
 		p = delve.resolve(u, p)
 	else:
-		for pl in Maps.pillars():
+		var minr := DB.PILLAR_R + u.radius
+		for pl: Vector3 in Maps.pillars():
+			if absf(p.x - pl.x) >= minr or absf(p.z - pl.z) >= minr:
+				continue
 			var d := Vector2(p.x - pl.x, p.z - pl.z)
-			var minr := DB.PILLAR_R + u.radius
 			if d.length() < minr:
 				if d.length() < 0.001:
 					d = Vector2(1, 0)
@@ -1567,17 +1654,19 @@ func steer_dir(u: Unit, goal: Vector3) -> Vector3:
 		return dir
 	for ob in (arena.obstacles() if arena else _pillar_obs()):
 		var c: Vector3 = ob[0]
+		var rx := c.x - u.pos.x
+		var rz := c.z - u.pos.z
+		if rx * rx + rz * rz >= 49.0:
+			continue
 		var orad: float = ob[1]
-		var rel := _flat(c - u.pos)
-		var along := rel.dot(dir)
+		var along := rx * dir.x + rz * dir.z
 		if along <= 0.0 or along > dist + orad:
 			continue
-		var perp := rel - dir * along
-		var clear := orad + u.radius + 0.4
-		if perp.length() < clear and rel.length() < 7.0:
+		var perp := Vector3(rx - dir.x * along, 0, rz - dir.z * along)
+		if perp.length() < orad + u.radius + 0.4:
 			# steer to the side away from the obstacle center
 			var side := -perp.normalized() if perp.length() > 0.01 else Vector3(dir.z, 0, -dir.x)
-			var w := 1.0 - clampf((rel.length() - orad) / 5.0, 0.0, 1.0)
+			var w := 1.0 - clampf((sqrt(rx * rx + rz * rz) - orad) / 5.0, 0.0, 1.0)
 			dir = (dir + side * (0.6 + 1.2 * w)).normalized()
 	return dir
 
@@ -1603,59 +1692,75 @@ func arena_safe_r() -> float:
 	return arena.safe_radius() if arena else DB.ARENA_R
 
 
-func _separate(dt: float) -> void:
-	_grid.clear()
+func _separate(_dt: float) -> void:
+	# Bodies go into 2 m cells and every pair of neighbours is looked at once. This runs every step for the whole crowd,
+	# so positions and radii are read from packed arrays, not from the units.
+	var us: Array[Unit] = []
 	for e in enemies:
-		if not e.alive or not e.collides:
-			continue
-		var key := Vector2i(floori(e.pos.x / 2.0), floori(e.pos.z / 2.0))
-		if _grid.has(key):
-			_grid[key].append(e)
-		else:
-			_grid[key] = [e]
+		if e.alive and e.collides:
+			us.append(e)
 	for a in allies:
-		if not a.alive or not a.collides or a.pos.z > 30.0:
+		if a.alive and a.collides and a.pos.z <= 30.0:
+			us.append(a)
+	var n := us.size()
+	_sep_x.resize(n)
+	_sep_z.resize(n)
+	_sep_r.resize(n)
+	_sep_px.resize(n)
+	_sep_pz.resize(n)
+	_sep_px.fill(0.0)
+	_sep_pz.fill(0.0)
+	_grid.clear()
+	var wide := []
+	for i in n:
+		var u := us[i]
+		var p := u.pos
+		_sep_x[i] = p.x
+		_sep_z[i] = p.z
+		_sep_r[i] = u.radius
+		if u.radius > 1.0:
+			wide.append(i)      # may reach past the next cell: compared with everyone below
 			continue
-		var key2 := Vector2i(floori(a.pos.x / 2.0), floori(a.pos.z / 2.0))
-		if _grid.has(key2):
-			_grid[key2].append(a)
+		var key := Vector2i(floori(p.x * 0.5), floori(p.z * 0.5))
+		if _grid.has(key):
+			_grid[key].append(i)
 		else:
-			_grid[key2] = [a]
-	var pushes := {}
-	for key in _grid:
+			_grid[key] = [i]
+	for key: Vector2i in _grid:
 		var cell: Array = _grid[key]
-		for u in cell:
-			if u.no_push:
+		var others := PackedInt32Array(cell)
+		for d in SEP_AHEAD:
+			if _grid.has(key + d):
+				others.append_array(PackedInt32Array(_grid[key + d]))
+		var m := others.size()
+		for ci in cell.size():
+			var i := others[ci]
+			var x := _sep_x[i]
+			var z := _sep_z[i]
+			var rad := _sep_r[i]
+			for oi in range(ci + 1, m):
+				var j := others[oi]
+				var dx := x - _sep_x[j]
+				var dz := z - _sep_z[j]
+				var minr := rad + _sep_r[j]
+				if dx * dx + dz * dz < minr * minr:
+					_push_apart(us, i, j, dx, dz, minr)
+	for wi in wide.size():
+		var i: int = wide[wi]
+		for j in n:
+			if j == i or (_sep_r[j] > 1.0 and j < i):
 				continue
-			var push := Vector3.ZERO
-			for ox in range(-1, 2):
-				for oz in range(-1, 2):
-					var k2 := Vector2i(key.x + ox, key.y + oz)
-					if not _grid.has(k2):
-						continue
-					for v in _grid[k2]:
-						if v == u:
-							continue
-						var dx: float = u.pos.x - v.pos.x
-						var dz: float = u.pos.z - v.pos.z
-						var minr: float = u.radius + v.radius
-						var d2 := dx * dx + dz * dz
-						if d2 < minr * minr:
-							var d := sqrt(d2)
-							if d < 0.001:
-								dx = rng.randf_range(-1, 1)
-								dz = rng.randf_range(-1, 1)
-								d = 0.01
-							var ov := minr - d
-							var share := 1.0 if v.no_push else 0.5
-							push += Vector3(dx / d, 0, dz / d) * ov * share
-			if push != Vector3.ZERO:
-				pushes[u] = push
-	for u in pushes:
-		var pv: Vector3 = pushes[u]
-		if pv.length() > 0.5:
-			pv = pv.normalized() * 0.5
-		u.pos = resolve_pos(u, u.pos + pv, u.pos)
+			var dx := _sep_x[i] - _sep_x[j]
+			var dz := _sep_z[i] - _sep_z[j]
+			var minr := _sep_r[i] + _sep_r[j]
+			if dx * dx + dz * dz < minr * minr:
+				_push_apart(us, i, j, dx, dz, minr)
+	for i in n:
+		var px := _sep_px[i]
+		var pz := _sep_pz[i]
+		if px != 0.0 or pz != 0.0:
+			var u := us[i]
+			u.pos = resolve_pos(u, u.pos + Vector3(px, 0, pz).limit_length(0.5), u.pos)
 	# the hero shoves enemies out of its way
 	if hero.alive and not hero.in_camp:
 		for e in enemies:
@@ -1679,6 +1784,26 @@ func _separate(dt: float) -> void:
 				if dd < minr2 * minr2 and dd > 0.0001:
 					var d3 := sqrt(dd)
 					hero.pos = resolve_pos(hero, hero.pos + Vector3(dx2 / d3, 0, dz2 / d3) * (minr2 - d3), hero.pos)
+
+
+## Two overlapping bodies (indexes into the _sep_* arrays) share the push, unless one of them doesn't budge.
+func _push_apart(us: Array[Unit], i: int, j: int, dx: float, dz: float, minr: float) -> void:
+	var d := sqrt(dx * dx + dz * dz)
+	if d < 0.001:
+		dx = rng.randf_range(-0.01, 0.01)
+		dz = rng.randf_range(-0.01, 0.01)
+		d = 0.01
+	var a := us[i]
+	var b := us[j]
+	var f := (minr - d) / d
+	if not a.no_push:
+		var fa := f * (1.0 if b.no_push else 0.5)
+		_sep_px[i] += dx * fa
+		_sep_pz[i] += dz * fa
+	if not b.no_push:
+		var fb := f * (1.0 if a.no_push else 0.5)
+		_sep_px[j] -= dx * fb
+		_sep_pz[j] -= dz * fb
 
 
 ## Forced motion (pull / knockback). Returns true if the unit is being moved by force.
@@ -1960,6 +2085,7 @@ func tick_hero_unit(h: Hero, dt: float) -> void:
 		if h.cds[i] > 0.0:
 			h.cds[i] = maxf(0.0, h.cds[i] - dt * rate)
 	if h.stun_t > 0.0:
+		forced_motion(h, dt)
 		return
 	# movement
 	var moved := false
@@ -2213,8 +2339,8 @@ func build_needs(h: Hero = null) -> Array:
 	var owned := []
 	for it in h.items:
 		owned.append(it["id"])
-	# advanced items: match the latest entry, and the entries of the parts they were built from
-	for i in range(n - 1, -1, -1):
+	# advanced items: match the earliest open entry, and the entries of the parts they were built from
+	for i in n:
 		if sat[i] or not DB.ITEMS.get(build[i], {}).has("from"):
 			continue
 		var k := owned.find(build[i])
@@ -2421,6 +2547,7 @@ func start_wave() -> void:
 	phase = "wave"
 	Game.crumb("wave start")
 	wave_time = 0.0
+	wave_hp_low = 1.0
 	wave_died = false
 	wave_gold = 0
 	pit_enraged = false
@@ -2507,6 +2634,7 @@ func start_wave() -> void:
 
 func _tick_wave(dt: float) -> void:
 	wave_time += dt
+	wave_hp_low = minf(wave_hp_low, hero.hp / maxf(1.0, hero.max_hp))
 	if delve:
 		delve.tick(dt)   # cleared when the guardian falls; no enrage while exploring
 		return
@@ -2899,6 +3027,8 @@ func _update_camera(delta: float) -> void:
 	if weather.vis and weather.vis.has_method("follow"):
 		weather.vis.follow(cam_focus)
 	camera.look_at(cam_focus + sh * 0.5 + Vector3(0, 0.5, 0), Vector3.UP)
+	Game.fit_camera(camera, CAM_FOV)
+	Art.set_focus(hero.pos + Vector3(0, 0.9, 0))   # pillars and walls in front of the hero turn see-through
 
 
 func screen_to_ground(sp: Vector2) -> Vector3:

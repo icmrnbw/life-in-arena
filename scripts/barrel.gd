@@ -10,6 +10,7 @@ var idx := 0           # instance index in the field's MultiMesh
 var yaw := 0.0
 var wob := 0.0         # hit wobble time left (visual only)
 var lit := false       # keg fuse burning (broken, about to blow)
+var counted := false   # is in BarrelField._near
 
 
 func _init() -> void:

@@ -161,7 +161,7 @@ static func all_ids() -> Array:
 		"healing_draught", "mana_draught", "tome_of_might", "phoenix_feather",
 		"brawlers_wraps", "fletchers_quiver", "hooded_lantern", "oilskin_cloak", "cleaving_axe", "skullcrusher", "berserkers_torc",
 		"hawkeye_lens", "splinter_quiver", "skirmisher_cloak",
-		"sundering_pick", "null_shard", "spellward_mantle", "armorbreaker", "voidglass_focus",
+		"sundering_pick", "null_shard", "spellward_mantle", "armorbreaker", "voidglass_focus", "runewood_staff", "soulthirst_chalice",
 		"portrait_ashwarden", "portrait_riftdancer", "portrait_hivemother",
 		"gold", "life", "attack", "armor", "speed", "pause", "info", "shop", "bow", "spark", "star", "lock"] + WAVE2_IDS + TRAIN_IDS + ROSTER3_IDS
 
@@ -647,6 +647,23 @@ static func _svg_items3(id: String) -> String:
 				+ '<path d="M64 28 L72 54 L64 80 L56 54 Z" fill="url(#viol)"' + _o(2) + '/>'
 				+ '<path d="M36 54 H52 M76 54 H92" stroke="#f0e0ff" stroke-width="3" stroke-dasharray="5 4"/>'
 				+ '<path d="M44 92 H84 L78 112 H50 Z" fill="url(#gold)"' + O + '/>')
+		"runewood_staff":
+			return _framed("adv", '<ellipse cx="88" cy="38" rx="38" ry="36" fill="url(#glowB)" opacity="0.9"/>'
+				+ '<path d="M22 112 L72 54" stroke="' + D + '" stroke-width="16" stroke-linecap="round"/>'
+				+ '<path d="M22 112 L72 54" stroke="url(#wood)" stroke-width="10" stroke-linecap="round"/>'
+				+ '<path d="M66 60 C52 44 60 22 80 12 C72 26 74 38 82 48 C92 56 104 56 116 46 C108 68 84 76 66 60 Z" fill="url(#wood)"' + O + '/>'
+				+ '<path d="M92 14 L108 32 L96 50 L80 34 Z" fill="url(#mana)"' + _o(3.5) + '/>'
+				+ '<path d="M92 14 L93 32 L96 50 M80 34 L93 32 L108 32" stroke="#e8f8ff" stroke-width="2" fill="none" opacity="0.8"/>'
+				+ '<path d="M34 92 L42 98 M43 81 L51 87 M52 70 L60 76" stroke="#8fe8ff" stroke-width="4" stroke-linecap="round"/>')
+		"soulthirst_chalice":
+			return _framed("adv", '<ellipse cx="64" cy="44" rx="46" ry="38" fill="url(#glowV)" opacity="0.9"/>'
+				+ '<path d="M58 78 H70 V94 C82 96 90 101 92 110 H36 C38 101 46 96 58 94 Z" fill="url(#gold)"' + O + '/>'
+				+ '<path d="M30 42 H98 C98 66 84 82 64 82 C44 82 30 66 30 42 Z" fill="url(#gold)"' + O + '/>'
+				+ '<ellipse cx="64" cy="42" rx="34" ry="10" fill="#1a1030"' + O + '/>'
+				+ '<ellipse cx="64" cy="43" rx="27" ry="6.5" fill="url(#viol)"/>'
+				+ '<path d="M62 42 C48 32 66 26 56 10 C76 18 84 32 72 42 Z" fill="url(#viol)"' + _o(3) + '/>'
+				+ '<path d="M65 38 C60 32 68 28 65 21" stroke="#f0e0ff" stroke-width="3" fill="none" stroke-linecap="round"/>'
+				+ '<path d="M64 54 L71 63 L64 73 L57 63 Z" fill="url(#blood)"' + _o(3) + '/>')
 		"skirmisher_cloak":
 			return _framed("adv", '<path d="M14 78 C30 70 40 84 56 78 M10 94 C28 86 38 100 54 94" stroke="#a0e0ff" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.8"/>'
 				+ '<path d="M58 24 Q76 18 94 26 L112 104 Q88 114 66 104 L52 70 Z" fill="#4a6a3a"' + O + '/>'

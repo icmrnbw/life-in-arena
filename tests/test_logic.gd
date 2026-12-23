@@ -1,6 +1,6 @@
 extends Node
 ## Emberpit logic tests (QA). Run headless:
-##   godot --headless --path /home/claude/emberpit res://tests/test_logic.tscn
+##   godot --headless --path . res://tests/test_logic.tscn
 ## Exit code 0 = all pass, 1 = failures. Prints one line per check.
 
 var passed := 0
@@ -106,13 +106,13 @@ func test_data() -> void:
 	check(DB.TOTAL_WAVES == 20, "20 waves")
 	check(DB.BOSS_WAVES.keys().size() == 4 and DB.BOSS_WAVES.has(5) and DB.BOSS_WAVES.has(10) and DB.BOSS_WAVES.has(15) and DB.BOSS_WAVES.has(20), "bosses at 5/10/15/20")
 	check(DB.START_LIVES == 3 and DB.START_GOLD == 400, "3 lives, 400 start gold")
-	check(DB.ITEM_ORDER.size() == 33, "33 items", str(DB.ITEM_ORDER.size()))
+	check(DB.ITEM_ORDER.size() == 35, "35 items", str(DB.ITEM_ORDER.size()))
 	var kinds := {"basic": 0, "advanced": 0, "consumable": 0}
 	for id in DB.ITEMS:
 		kinds[DB.ITEMS[id]["kind"]] += 1
 		for f in DB.ITEMS[id].get("from", []):
 			check(DB.ITEMS.has(f), "recipe part exists: %s <- %s" % [id, f])
-	check(kinds["basic"] == 15 and kinds["advanced"] == 14 and kinds["consumable"] == 4, "15 basic / 14 advanced / 4 consumable", str(kinds))
+	check(kinds["basic"] == 15 and kinds["advanced"] == 16 and kinds["consumable"] == 4, "15 basic / 16 advanced / 4 consumable", str(kinds))
 	# plan costs
 	var plan_costs := {"iron_knuckles": 250, "swift_gloves": 250, "hide_vest": 250, "vigor_charm": 300, "focus_pendant": 300,
 		"runners_boots": 300, "stout_belt": 400, "sage_circlet": 400, "emberbrand": 400, "bulwark_plate": 450, "wayfarer_treads": 350,
@@ -335,13 +335,13 @@ func test_ranks() -> void:
 				break
 		check(h.ranks[0] == 4 and h.ranks[1] == 4 and h.ranks[2] == 4, "%s Q/W/E reach rank 4 by L16" % hid, str(h.ranks))
 		check(not h.can_rank_up(0), "%s cannot exceed rank 4" % hid)
-		while h.level < 20:
+		while h.level < DB.MAX_LEVEL:
 			h.add_xp(DB.xp_to_next(h.level))
-		check(h.level == 20, "%s caps at L20" % hid)
-		check(h.add_xp(99999.0) == false and h.level == 20, "%s no level past 20" % hid)
+		check(h.level == DB.MAX_LEVEL, "%s caps at L%d" % [hid, DB.MAX_LEVEL])
+		check(h.add_xp(99999.0) == false and h.level == DB.MAX_LEVEL, "%s no level past %d" % [hid, DB.MAX_LEVEL])
 		var total_spent: int = h.ranks[0] + h.ranks[1] + h.ranks[2] + h.ranks[3]
 		check(total_spent == 15 and h.skill_points == 0, "%s 15 ranks spent, leftover points auto-converted" % hid, "spent=%d sp=%d" % [total_spent, h.skill_points])
-		check(near(h.bonus["str"], 10.0), "%s 5 extra points -> +10 all stats" % hid, str(h.bonus))
+		check(near(h.bonus["str"], 2.0 * (DB.MAX_LEVEL - 15)), "%s extra points -> +2 all stats each" % hid, str(h.bonus))
 		free_run(r)
 		await get_tree().process_frame
 	# Q rank level requirements 1/3/5/7

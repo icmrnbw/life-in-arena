@@ -90,7 +90,7 @@ func _ahead_point(max_r: float) -> Vector3:
 	if not c.is_empty():
 		target = c["pos"]
 	else:
-		var n := run.nearest_enemy(hero.pos, 16.0)
+		var n := run.nearest_in_sight(hero.pos, 16.0)
 		if n:
 			target = n.pos
 	var to := run._flat(target - hero.pos)
@@ -335,7 +335,7 @@ func hud_meter() -> Dictionary:
 func bot_wants(slot: int) -> bool:
 	match slot:
 		0:
-			return charges_n > 0 and run.nearest_enemy(hero.pos, 12.0) != null
+			return charges_n > 0 and run.nearest_in_sight(hero.pos, 12.0) != null
 		1:
 			var c := run.best_cluster(hero.pos, 10.0, 3.5)
 			return not c.is_empty() and (int(c["count"]) >= 3 or run.boss_units.size() > 0)
@@ -343,5 +343,5 @@ func bot_wants(slot: int) -> bool:
 			return run.count_enemies(hero.pos, 10.0) >= 4
 		3:
 			var c2 := run.best_cluster(hero.pos, 10.0, 4.0)
-			return not c2.is_empty() and (int(c2["count"]) >= 5 or (run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 10.0) != null))
+			return not c2.is_empty() and (int(c2["count"]) >= 5 or (run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 10.0) != null))
 	return false

@@ -304,10 +304,17 @@ func enemies_on_line(a: Vector3, b: Vector3, width: float) -> Array:
 	return out
 
 
+## Where a dash of `reach` metres along d ends: before the first pillar on the way, or Delve's rock.
+func dash_end(d: Vector3, reach: float) -> Vector3:
+	if run.delve and run.delve.active:
+		return run.delve.dash_end(hero, d, reach)
+	return stop_at_pillars(hero.pos, run.resolve_pos(hero, hero.pos + d * reach, hero.pos))
+
+
 ## Cut a dash path short at the first pillar it would pass through.
 func stop_at_pillars(from: Vector3, to: Vector3) -> Vector3:
 	for i in range(1, 15):
 		var p := from + (to - from) * (i / 14.0)
-		if run.arena.solid_at(p, hero.radius):
+		if run.solid_at(p, hero.radius):
 			return from + (to - from) * ((i - 1) / 14.0)
 	return to
