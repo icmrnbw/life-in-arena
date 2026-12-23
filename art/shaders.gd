@@ -16,6 +16,41 @@ void light() {
 }
 """
 
+# Skin recolour: rotate hue (radians) and scale saturation / brightness of the vertex colours in YIQ space.
+const SKIN_FN := """
+uniform float skin_hue = 0.0;
+uniform float skin_sat = 1.0;
+uniform float skin_val = 1.0;
+vec3 skin_col(vec3 c) {
+	if (skin_hue == 0.0 && skin_sat == 1.0 && skin_val == 1.0) { return c; }
+	float y = dot(c, vec3(0.299, 0.587, 0.114)) * skin_val;
+	float i = dot(c, vec3(0.596, -0.274, -0.322));
+	float q = dot(c, vec3(0.211, -0.523, 0.312));
+	float cs = cos(skin_hue) * skin_sat * skin_val;
+	float sn = sin(skin_hue) * skin_sat * skin_val;
+	float i2 = i * cs - q * sn;
+	float q2 = i * sn + q * cs;
+	return max(vec3(y + 0.956 * i2 + 0.621 * q2, y - 0.272 * i2 - 0.647 * q2, y - 1.106 * i2 + 1.703 * q2), vec3(0.0));
+}
+"""
+
+# Delve darkness (scripts/delve.gd sets the globals, project.godot [shader_globals] declares them): outside the
+# hero's lantern and the lit rooms (delve_litmap, one texel per dungeon cell) the world goes black. w = 0 elsewhere.
+const DELVE_FN := """
+global uniform vec4 delve_lantern;
+global uniform vec4 delve_grid;
+global uniform sampler2D delve_litmap;
+vec3 delve_vis(vec3 p) {
+	if (delve_lantern.w <= 0.001) { return vec3(1.0, 1.0, 0.0); }
+	float dl = length(p.xz - delve_lantern.xy);
+	float lan = 1.0 - smoothstep(delve_lantern.z * 0.4, delve_lantern.z, dl);
+	vec2 uv = (p.xz - delve_grid.xy) / delve_grid.zw;
+	float room = texture(delve_litmap, uv).r;
+	float v = max(lan, room * 0.62);
+	return vec3(mix(1.0, max(v, 0.025), delve_lantern.w), mix(1.0, max(room, lan * 0.35), delve_lantern.w), lan * delve_lantern.w);
+}
+"""
+
 const UNIT := """
 shader_type spatial;
 render_mode cull_back, specular_disabled;
@@ -30,21 +65,36 @@ uniform float rim_pow = 2.6;
 uniform float dissolve = 0.0;
 uniform float ao_height = 1.8;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+varying vec3 wpu;
+""" + SKIN_FN + DELVE_FN + """
+void vertex() {
+	wpu = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
 void fragment() {
 	float n = texture(noise_tex, UV2 * 0.45).r;
 	float n2 = texture(noise_tex, UV2 * 1.9 + vec2(0.37, 0.11)).r;
-	vec3 base = COLOR.rgb;
+	vec3 vcol = skin_col(COLOR.rgb);
+	vec3 base = vcol;
 	base *= 0.78 + 0.44 * n;
 	base = mix(base, base * vec3(1.08, 0.97, 0.88), n2 * 0.35);
 	float ao = mix(0.5, 1.0, clamp(UV2.y / (ao_height * 0.55), 0.0, 1.0)) * UV.y;
 	base *= ao;
 	base *= tint.rgb;
-	ALBEDO = mix(base, flash.rgb, flash.a * 0.65);
+	ALBEDO = mix(base, flash.rgb, flash.a * 0.55);
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), rim_pow);
-	vec3 em = COLOR.rgb * UV.x * (glow_strength + glow_boost * 2.5) * (0.8 + 0.4 * n);
+	vec3 glow_em = vcol * UV.x * (glow_strength + glow_boost * 2.5) * (0.8 + 0.4 * n);
+	vec3 em = glow_em;
 	em += rim_color.rgb * fres * rim_strength * (0.6 + 0.4 * ao);
 	em += glow_color.rgb * glow_boost * fres * 1.5;
-	em += flash.rgb * flash.a * 0.9;
+	vec3 dk = delve_vis(wpu);
+	float dv = dk.x;
+	em += base * vec3(1.0, 0.85, 0.65) * dk.z * 0.3;
+	if (dv < 0.999) {
+		// in the dark: a faint silhouette and rim, glowing parts still glow
+		ALBEDO *= max(dv, 0.1);
+		em = glow_em + (em - glow_em) * max(dv, 0.3);
+	}
+	em += flash.rgb * flash.a * 0.42;   // bright, but the figure still reads
 	if (dissolve > 0.001) {
 		float dn = n2 * 0.8 + n * 0.2;
 		if (dn < dissolve) { discard; }
@@ -57,7 +107,7 @@ void fragment() {
 # Translucent parts (wings) and ghosts (afterimage)
 const UNIT_GHOST := """
 shader_type spatial;
-render_mode blend_add, depth_draw_never, cull_disabled, unshaded, shadows_disabled;
+render_mode blend_add, depth_draw_never, cull_disabled, unshaded, shadows_disabled, fog_disabled;
 uniform vec4 tint : source_color = vec4(1.0);
 uniform vec4 flash : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 uniform vec4 glow_color : source_color = vec4(0.3, 1.0, 0.9, 1.0);
@@ -68,10 +118,11 @@ uniform float alpha = 0.55;
 uniform float ao_height = 1.8;
 uniform float use_vcol = 1.0;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
+""" + SKIN_FN + """
 void fragment() {
 	float n = texture(noise_tex, UV2 * 0.9 + vec2(TIME * 0.05, -TIME * 0.11)).r;
 	float fres = pow(1.0 - abs(dot(NORMAL, VIEW)), 1.6);
-	vec3 c = mix(glow_color.rgb, COLOR.rgb * glow_color.rgb * 1.6, use_vcol) * tint.rgb;
+	vec3 c = mix(glow_color.rgb, skin_col(COLOR.rgb) * glow_color.rgb * 1.6, use_vcol) * tint.rgb;
 	float a = alpha * (0.25 + 0.95 * fres) * (0.7 + 0.5 * n) * (1.0 - dissolve);
 	a *= 0.75 + 0.25 * sin(TIME * 7.0 + UV2.y * 9.0);
 	ALBEDO = c * a * (glow_strength + glow_boost) + flash.rgb * flash.a * 0.5;
@@ -96,8 +147,10 @@ uniform vec3 occ_a = vec3(0.0);
 uniform vec3 occ_b = vec3(0.0);
 uniform float occ_r = 2.1;
 uniform float occ_on = 0.0;
+uniform vec2 occ_y = vec2(0.2, 0.8);   // stone lower than this stays solid
 varying vec3 wp;
 varying vec3 wn;
+""" + DELVE_FN + """
 float bayer4(vec2 fc) {
 	ivec2 i = ivec2(mod(fc, 4.0));
 	float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
@@ -118,7 +171,7 @@ void fragment() {
 		vec3 ab = occ_b - occ_a;
 		float t = clamp(dot(wp - occ_a, ab) / max(dot(ab, ab), 0.001), 0.0, 1.0);
 		float d = length(wp - (occ_a + ab * t));
-		occ_k = (1.0 - smoothstep(occ_r * 0.55, occ_r, d)) * (1.0 - smoothstep(0.9, 0.97, t)) * smoothstep(0.2, 0.8, wp.y);
+		occ_k = (1.0 - smoothstep(occ_r * 0.55, occ_r, d)) * (1.0 - smoothstep(0.9, 0.97, t)) * smoothstep(occ_y.x, occ_y.y, wp.y);
 		if (occ_k * 0.88 > bayer4(FRAGCOORD.xy)) { discard; }
 	}
 	float n = tri_noise(0.18);
@@ -152,7 +205,13 @@ void fragment() {
 	}
 	float fl = 0.88 + 0.12 * sin(TIME * 9.0 + wp.x) * flicker;
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	EMISSION = base * add * fl + COLOR.rgb * UV.x * glow_strength * (0.75 + 0.5 * n2) + rim_color.rgb * fres * rim_strength;
+	vec3 dk = delve_vis(wp);
+	ALBEDO *= dk.x;
+	// real lights (embers, traps, runes: 0.9 and up) shine in the dark; glints on props fade with the light
+	float own = mix(dk.x, 1.0, smoothstep(0.7, 0.9, UV.x));
+	EMISSION = base * add * fl * dk.y + COLOR.rgb * UV.x * glow_strength * (0.75 + 0.5 * n2) * own + rim_color.rgb * fres * rim_strength * dk.x;
+	// the hero's lantern: warm light round them
+	EMISSION += base * vec3(1.0, 0.82, 0.58) * dk.z * 0.6;
 	// faint ember edge on the dithered part so the cut-away still reads as solid stone
 	EMISSION += vec3(1.0, 0.45, 0.15) * occ_k * 0.12;
 }
@@ -169,7 +228,7 @@ uniform vec4 mortar_c : source_color = vec4(0.12, 0.10, 0.10, 1.0);
 uniform vec4 ember : source_color = vec4(1.0, 0.42, 0.12, 1.0);
 uniform vec4 lights[12];
 uniform vec3 light_col = vec3(1.0, 0.55, 0.22);
-uniform vec4 pillars[3];
+uniform vec4 pillars[6];
 uniform vec3 sun_dir = vec3(0.45, 0.0, -0.6);
 varying vec3 wp;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -245,9 +304,10 @@ void fragment() {
 	col *= 1.0 - smoothstep(0.62, 0.8, texture(noise_tex, p * 0.07 + vec2(9.0, 2.0)).r) * 0.35;
 	// wall AO + pillar AO + fake cast shadows
 	col *= mix(1.0, 0.42, smoothstep(19.8, 22.0, r));
-	for (int i = 0; i < 3; i++) {
+	for (int i = 0; i < 6; i++) {
 		vec2 pc = pillars[i].xy;
 		float pr = pillars[i].z;
+		if (pr <= 0.0) { continue; }
 		float d = length(p - pc);
 		col *= mix(0.55, 1.0, smoothstep(pr, pr + 1.4, d));
 		vec2 sp = pc + normalize(sun_dir.xz) * 2.6;
@@ -355,7 +415,7 @@ void fragment() {
 
 const FLAME := """
 shader_type spatial;
-render_mode blend_add, depth_draw_never, cull_disabled, unshaded, shadows_disabled;
+render_mode blend_add, depth_draw_never, cull_disabled, unshaded, shadows_disabled, fog_disabled;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform vec4 col_hot : source_color = vec4(1.0, 0.85, 0.45, 1.0);
 uniform vec4 col_cool : source_color = vec4(1.0, 0.32, 0.06, 1.0);
@@ -415,6 +475,7 @@ uniform float intensity = 1.0;
 uniform vec2 size = vec2(2.0, 2.0);
 uniform float edge_w = 0.14;
 uniform float seed = 0.0;
+uniform float arc = 0.8;
 void fragment() {
 	vec2 uv = UV * 2.0 - 1.0;
 	float d = length(uv);
@@ -497,6 +558,38 @@ void fragment() {
 		float notch = step(0.93, fract(ang / 6.28318 * 3.0 + t * 0.05)) * step(1.0 - ew * 4.0, d) * step(d, 1.0 - ew * 1.6);
 		a = max(ring * (0.85 + 0.15 * sin(t * 2.4)), max(inner, notch * 0.9));
 		c = mix(color.rgb, color2.rgb, ring * 0.5);
+	} else if (mode == 10) { // cone wedge: forward = local -Z, arc = half angle (rad), fill = sweep 0..1
+		float s = atan(uv.x, -uv.y);
+		if (d > 1.0 || abs(s) > arc) { discard; }
+		float sw = mix(-arc, arc, fill);
+		float swept = step(s, sw + 0.001);
+		float lead = (1.0 - smoothstep(0.0, 0.14, abs(s - sw))) * step(0.02, fill) * (1.0 - step(0.999, fill));
+		float rim = smoothstep(0.84, 0.96, d) * (1.0 - smoothstep(0.98, 1.0, d));
+		float side = 1.0 - smoothstep(0.0, 0.05 / max(d, 0.08), arc - abs(s));
+		float n = texture(noise_tex, vec2(s * 0.9 + seed, d * 1.4 - t * 1.2)).r;
+		a = swept * (0.12 + 0.6 * d * d * (0.55 + 0.7 * n) + rim * 0.9 + side * 0.5) + lead * d * 0.9;
+		c = mix(color.rgb, color2.rgb, clamp(lead + rim * 0.8, 0.0, 1.0));
+	} else if (mode == 11) { // zone: soft glowing disc, crisp rim, slow swirl
+		if (d > 1.0) { discard; }
+		float rim = 1.0 - smoothstep(0.0, ew, abs(d - (1.0 - ew)));
+		float n = texture(noise_tex, vec2(ang * 0.5 + t * 0.04 + seed, d * 0.9 - t * 0.12)).r;
+		float body = (0.1 + 0.26 * smoothstep(0.15, 1.0, d)) * (0.55 + 0.9 * n);
+		float inner = 1.0 - smoothstep(0.0, ew * 0.6, abs(d - 0.78 - 0.015 * sin(t * 2.0)));
+		float ticks = step(0.86, fract(ang / 6.28318 * 12.0 - t * 0.05)) * step(0.82, d) * step(d, 0.9);
+		a = max(rim * 0.95, body + inner * 0.3 + ticks * 0.35);
+		c = mix(color.rgb, color2.rgb, max(rim, n * 0.4));
+	} else if (mode == 12) { // grave marker: mint glow, cracked earth, small tombstone glyph (top = -Z)
+		if (d > 1.0) { discard; }
+		vec2 q = uv;
+		float stone = max(step(abs(q.x), 0.27) * step(-0.12, q.y) * step(q.y, 0.48), step(length(q - vec2(0.0, -0.12)), 0.27));
+		float inner = max(step(abs(q.x), 0.17) * step(-0.12, q.y) * step(q.y, 0.38), step(length(q - vec2(0.0, -0.12)), 0.17));
+		float crs = max(step(abs(q.x), 0.04) * step(-0.24, q.y) * step(q.y, 0.24), step(abs(q.y + 0.06), 0.04) * step(abs(q.x), 0.13));
+		float n = texture(noise_tex, vec2(ang * 1.1 + seed, d * 0.5)).r;
+		float cr = (1.0 - smoothstep(0.0, 0.07, abs(fract(ang / 6.28318 * 5.0 + n * 0.7 + seed) - 0.5) * d)) * step(0.52, d) * (1.0 - smoothstep(0.78, 0.98, d));
+		float glow = pow(1.0 - d, 1.4) * 0.5;
+		float outline = stone - inner;
+		a = max(max(outline, crs * 0.85), max(cr * 0.75, glow));
+		c = mix(color.rgb, color2.rgb, max(outline, crs));
 	} else { // soft glow disc
 		if (d > 1.0) { discard; }
 		a = pow(1.0 - d, 2.0);
@@ -509,7 +602,7 @@ void fragment() {
 # Glow billboards and additive meshes (projectile cores, flashes, beams, columns)
 const ADD := """
 shader_type spatial;
-render_mode blend_add, depth_draw_never, cull_disabled, unshaded, shadows_disabled;
+render_mode blend_add, depth_draw_never, cull_disabled, unshaded, shadows_disabled, fog_disabled;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;
 uniform vec4 color : source_color = vec4(1.0, 0.6, 0.2, 1.0);
 uniform vec4 color2 : source_color = vec4(1.0, 1.0, 0.8, 1.0);
@@ -519,7 +612,9 @@ uniform int mode = 0;
 uniform bool billboard = false;
 uniform float scroll = 1.0;
 uniform float len = 1.0;
+varying float along;
 void vertex() {
+	along = VERTEX.y;
 	if (billboard) {
 		MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 		MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
@@ -571,8 +666,23 @@ void fragment() {
 		float bar = (1.0 - smoothstep(0.0, 0.06, abs(p.x))) * step(abs(p.y), 0.55);
 		a = max(max(ring, dia), bar) + pow(clamp(1.0 - d, 0.0, 1.0), 2.0) * 0.4;
 		c = mix(color.rgb, color2.rgb, max(dia, bar));
+	} else if (mode == 7) { // tail of a shot (cone along Y, tip up): bright at the body, gone at the tip
+		a = pow(clamp(0.5 - along, 0.0, 1.0), 1.4) * pow(clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 1.5);
 	}
 	ALBEDO = c * intensity * a * alpha;
+}
+"""
+
+# A shot's body: solid, dark at the rim and bright in the middle, so it reads on pale stone, sand and in the dark alike
+const ORB := """
+shader_type spatial;
+render_mode unshaded, shadows_disabled, fog_disabled;
+uniform vec4 color : source_color = vec4(1.0, 0.4, 0.1, 1.0);
+uniform vec4 color2 : source_color = vec4(1.0, 0.9, 0.6, 1.0);
+void fragment() {
+	float f = clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0);
+	vec3 c = mix(color.rgb * 0.35, color.rgb, smoothstep(0.15, 0.6, f));
+	ALBEDO = mix(c, color2.rgb, smoothstep(0.72, 1.0, f) * 0.9);
 }
 """
 
@@ -589,11 +699,12 @@ static func shader(key: String) -> Shader:
 		"floor": code = FLOOR
 		"grass": code = GRASS
 		"water": code = WATER
-		"water_add": code = WATER.replace("render_mode cull_disabled, specular_disabled, unshaded;", "render_mode blend_add, depth_draw_never, cull_disabled, unshaded;")
+		"water_add": code = WATER.replace("render_mode cull_disabled, specular_disabled, unshaded;", "render_mode blend_add, depth_draw_never, cull_disabled, unshaded, fog_disabled;")
 		"flame": code = FLAME
 		"decal_mix": code = DECAL.replace("BLEND_MODE", "blend_mix")
-		"decal_add": code = DECAL.replace("BLEND_MODE", "blend_add")
+		"decal_add": code = DECAL.replace("BLEND_MODE", "blend_add, fog_disabled")
 		"add": code = ADD
+		"orb": code = ORB
 		_: code = UNIT
 	var s := Shader.new()
 	s.code = code
@@ -651,9 +762,11 @@ static func mat(key: String) -> Material:
 			var pm := StandardMaterial3D.new()
 			pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			pm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			pm.disable_fog = true
 			pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			pm.vertex_color_use_as_albedo = true
 			pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			pm.billboard_keep_scale = true   # else every particle is drawn as big as its quad: 1 m
 			pm.albedo_texture = glow_dot_tex()
 			pm.albedo_color = Color(2.2, 2.2, 2.2, 1.0)
 			pm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
@@ -665,6 +778,7 @@ static func mat(key: String) -> Material:
 			pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			pm.vertex_color_use_as_albedo = true
 			pm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+			pm.billboard_keep_scale = true   # else every particle is drawn as big as its quad: 1 m
 			pm.albedo_texture = glow_dot_tex()
 			pm.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 			m = pm
@@ -735,6 +849,16 @@ static func new_add_mat(c: Color, c2: Color, mode: int, intensity := 2.0, billbo
 	sm.set_shader_parameter("intensity", intensity)
 	sm.set_shader_parameter("billboard", billboard)
 	return sm
+
+static func orb_mat_shared(c: Color, c2: Color) -> ShaderMaterial:
+	var key := "orb_%s_%s" % [c.to_html(), c2.to_html()]
+	if not _mats.has(key):
+		var sm := ShaderMaterial.new()
+		sm.shader = shader("orb")
+		sm.set_shader_parameter("color", c)
+		sm.set_shader_parameter("color2", c2)
+		_mats[key] = sm
+	return _mats[key]
 
 ## Cached additive material keyed by params (shared between instances that never change it).
 static func add_mat_shared(c: Color, c2: Color, mode: int, intensity := 2.0, billboard := false) -> ShaderMaterial:

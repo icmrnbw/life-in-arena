@@ -1,5 +1,17 @@
 extends RefCounted
-## Emberpit UI theme: dark bronze, chamfered corners, ember accents, carved-rune studs. Built-in font only.
+## Emberpit UI theme: dark bronze, chamfered corners, ember accents, carved-rune studs.
+## Headings and buttons use art/fonts/display.ttf (tools/make_lettering.py), everything else the built-in font.
+
+const DISPLAY := "res://art/fonts/display.ttf"
+
+
+## The heading font; scripts it lacks (Thai, Arabic, CJK) come from the main font's fallbacks.
+static func display_font() -> Font:
+	var f: FontFile = load(DISPLAY)
+	if f.fallbacks.is_empty():
+		f.fallbacks = [ThemeDB.fallback_font] as Array[Font]
+	return f
+
 
 static func _svg_tex(svg: String) -> Texture2D:
 	var img := Image.new()
@@ -31,6 +43,13 @@ static func _panel_svg(size: int, ch: float, rim_a: String, rim_b: String, fill_
 			svg += '<path d="M%s %s l3.2 -3.2 l3.2 3.2 l-3.2 3.2 z" fill="%s" stroke="#1a0c04" stroke-width="0.8"/>' % [p[0] - 3.2, p[1], studs]
 	svg += '</svg>'
 	return svg
+
+static func _switch_svg(on: bool) -> String:
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="60" height="32" viewBox="0 0 60 32">'
+	svg += '<rect x="1.5" y="1.5" width="57" height="29" rx="14.5" fill="%s" stroke="%s" stroke-width="3"/>' % (["#d85a1c", "#ffc070"] if on else ["#1c140d", "#6a4a2a"])
+	svg += '<circle cx="%d" cy="16" r="9.5" fill="%s" stroke="#1a0c04" stroke-width="1.5"/>' % ([43, "#fff0cc"] if on else [17, "#8a7a68"])
+	return svg + '</svg>'
+
 
 static func _sbt(svg: String, margin: float, content_h: float, content_v: float) -> StyleBoxTexture:
 	var sb := StyleBoxTexture.new()
@@ -120,6 +139,9 @@ static func build(pal: Dictionary) -> Theme:
 	th.set_stylebox("panel", "PanelContainer", plain)
 	th.set_type_variation("FramePanel", "PanelContainer")
 	th.set_stylebox("panel", "FramePanel", frame)
+	# the same frame with thin margins, for small cards
+	th.set_type_variation("CardPanel", "PanelContainer")
+	th.set_stylebox("panel", "CardPanel", _sbt(_panel_svg(64, 12, "#c89a60", "#43280f", "#30251b", "#15100b", "#ff7a2f", 0.35, ""), 16, 10, 8))
 	th.set_type_variation("DarkPanel", "PanelContainer")
 	th.set_stylebox("panel", "DarkPanel", dark)
 	th.set_stylebox("panel", "PopupPanel", frame)
@@ -173,6 +195,8 @@ static func build(pal: Dictionary) -> Theme:
 	_label_style(th, "TitleLabel", 58, gold, 12, 4)
 	th.set_type_variation("BannerLabel", "Label")
 	_label_style(th, "BannerLabel", 46, Color("ffe2b0"), 11, 3)
+	th.set_type_variation("HeadLabel", "Label")
+	_label_style(th, "HeadLabel", 24, text, 6)
 	th.set_type_variation("SmallLabel", "Label")
 	_label_style(th, "SmallLabel", 16, dim.lightened(0.15), 4, 1)
 	_label_style(th, "RichTextLabel", 20, text, 5)
@@ -194,6 +218,7 @@ static func build(pal: Dictionary) -> Theme:
 		"XpBar": [Color("e0b0ff"), Color("a55be0"), Color("4a1a7a")],
 		"BossBar": [Color("ff9a6a"), Color("c8281e"), Color("4a0808")],
 		"FlowBar": [Color("c8fff6"), Color("2fd6c8"), Color("0e5a62")],
+		"MeterBar": [Color("ffffff"), Color("e6e6e6"), Color("6c6c6c")],     # grey: the HUD tints it with the meter's colour
 	}
 	for k in bars:
 		th.set_type_variation(k, "ProgressBar")
@@ -249,12 +274,24 @@ static func build(pal: Dictionary) -> Theme:
 	th.set_color("font_color", "CheckButton", text)
 	th.set_font_size("font_size", "CheckBox", 22)
 	th.set_font_size("font_size", "CheckButton", 22)
+	# switches: a pill the size of a thumb's glance, ember when on
+	for on in [true, false]:
+		var tex := _svg_tex(_switch_svg(on))
+		for suffix in ["", "_disabled", "_mirrored", "_disabled_mirrored"]:
+			th.set_icon(("checked" if on else "unchecked") + suffix, "CheckButton", tex)
 	var sep := StyleBoxLine.new()
 	sep.color = Color("8a6a3a"); sep.thickness = 2
 	th.set_stylebox("separator", "HSeparator", sep)
 	var sepv := StyleBoxLine.new()
 	sepv.color = Color("8a6a3a"); sepv.thickness = 2; sepv.vertical = true
 	th.set_stylebox("separator", "VSeparator", sepv)
+
+	# ---------------- heading font
+	var display := display_font()
+	for t in ["TitleLabel", "BannerLabel", "HeadLabel", "Button", "PrimaryButton", "TabBar", "TabContainer"]:
+		th.set_font("font", t, display)
+	for t in ["SkillButton", "ShopItemButton"]:   # drawn numbers and long item names stay in the plain font
+		th.set_font("font", t, th.default_font)
 	th.set_constant("separation", "HBoxContainer", 10)
 	th.set_constant("separation", "VBoxContainer", 10)
 	th.set_constant("h_separation", "GridContainer", 10)

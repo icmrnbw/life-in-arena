@@ -1,7 +1,8 @@
 extends Control
 ## Multi-touch controls: floating joystick (left), skill buttons in an arc (right), active-item buttons.
 ## Tap a skill = smart cast; drag out of a skill = aim (release to cast, drag back onto the button to cancel).
-## Keyboard/mouse fallback: arrows move (or hold right mouse), Q/W/E/R cast, Ctrl+Q/W/E/R rank up, 1-6 items.
+## Skill descriptions live behind the HUD's info button (holding a skill no longer shows them).
+## Keyboard/mouse fallback: arrows move (or hold right mouse), Q/W/E/R cast, Ctrl+Q/W/E/R rank up, 1-6 items, I skill info.
 
 const JOY_R := 95.0
 const KNOB_R := 44.0
@@ -35,11 +36,10 @@ func setup(r: Run, h: Node) -> void:
 	hud = h
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var keys := ["Q", "W", "E", "R"]
 	for i in 4:
 		var sb := SkillButton.new()
 		var sid: String = run.hero.skill_ids[i]
-		sb.setup(i, keys[i], UIK.icon(sid), ULT_D if i == 3 else SKILL_D)
+		sb.setup(i, "" if UIK.touch_ui() else UIK.KEYS[i], UIK.icon(sid), ULT_D if i == 3 else SKILL_D)
 		sb.max_rank = run.hero.max_rank(i)
 		add_child(sb)
 		skill_buttons.append(sb)
@@ -76,7 +76,7 @@ func _layout() -> void:
 		var p := Vector2(cx + cos(a) * rad, cy + sin(a) * rad)
 		skill_buttons[i].position = p - Vector2(SKILL_D, SKILL_D) * 0.5
 	skill_buttons[3].position = Vector2(cx, cy) - Vector2(ULT_D, ULT_D) * 0.5
-	var iangs := [194.0, 256.0]
+	var iangs := [194.0, 225.0]      # further up it would lie on Delve's map
 	for i in 2:
 		var a2 := deg_to_rad(iangs[i])
 		var p2 := Vector2(cx + cos(a2) * 292.0, cy + sin(a2) * 292.0)
@@ -100,7 +100,14 @@ func _process(_delta: float) -> void:
 		sb.is_ready = sb.learned and (kit.is_ready(i) or kit.free_cast(i))
 		if sb.is_ready and not was_ready:
 			sb.flash_ready()
-		sb.no_mana = sb.learned and not kit.free_cast(i) and h.mana < h.skill_mana(i)
+		sb.no_mana = sb.learned and not kit.free_cast(i) and (h.mana < h.skill_mana(i) or kit.blocked(i))
+		var sid: String = h.skill_ids[i]
+		if sb.get_meta("sid", "") != sid:
+			# skills can change mid-run (Twinhide's forms)
+			if sb.has_meta("sid"):
+				sb.icon_tex = UIK.icon(sid)
+				sb.queue_redraw()
+			sb.set_meta("sid", sid)
 		sb.can_rank = h.can_rank_up(i)
 		sb.charges = kit.charges(i)
 		sb.label_text = kit.skill_label(i)
@@ -111,7 +118,7 @@ func _process(_delta: float) -> void:
 			actives.append(idx)
 	for i in 2:
 		var ib: Control = item_buttons[i]
-		if i < actives.size():
+		if i < actives.size() and not h.in_camp:
 			var idx: int = actives[i]
 			item_map[i] = idx
 			var it: Dictionary = h.items[idx]
@@ -245,7 +252,7 @@ func _skill_at(p: Vector2) -> int:
 func _item_at(p: Vector2) -> int:
 	for i in 2:
 		var ib: Control = item_buttons[i]
-		if ib.visible and ib.get_global_rect().grow(6).has_point(p):
+		if ib.visible and p.distance_to(ib.global_position + ib.size * 0.5) <= ITEM_D * 0.5 + 8.0:
 			return i
 	return -1
 
@@ -432,6 +439,8 @@ func _focus_tap(p: Vector2) -> void:
 			best = e
 	if best == null:
 		best = _enemy_under(p)
+	if best == null and run.barrels and run.in_arena():
+		best = run.barrels.barrel_near(gp, 1.0)
 	if best:
 		_set_focus(best)
 
@@ -529,3 +538,6 @@ func _key(e: InputEventKey) -> void:
 		run.skip_prep()
 	elif e.keycode == KEY_B and hud and hud.has_method("toggle_shop"):
 		hud.toggle_shop()
+	elif e.keycode == KEY_I and hud:
+		hud.skills_info_requested.emit()
+

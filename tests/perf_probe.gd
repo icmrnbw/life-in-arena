@@ -1,7 +1,7 @@
 extends Node
 ## Perf + screenshot probe (QA). Loads the real main scene (Game parses the user args), samples Performance
 ## monitors once per second, optionally stress-spawns enemies, and saves screenshots.
-##   xvfb-run -a -s "-screen 0 2400x1080x24" godot --rendering-driver opengl3 --path /home/claude/emberpit \
+##   xvfb-run -a -s "-screen 0 2400x1080x24" godot --rendering-driver opengl3 --path . \
 ##     --resolution 2400x1080 res://tests/perf_probe.tscn -- --hero=ashwarden --wave=12 --autoplay --god \
 ##     --probe-out=/tmp/qa-agent/perf --probe-secs=40 --probe-stress=70 --probe-shot-every=6
 ## Optional --probe-action=shop|shop_adv|pause|victory|defeat|death at --probe-action-at=<s>.

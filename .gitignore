@@ -3,3 +3,9 @@
 qa/screens/
 build/
 !builds/*.apk
+qa/soak/
+android/
+__pycache__/
+*.keystore
+*.jks
+keys/

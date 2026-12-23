@@ -49,7 +49,7 @@ func aim_spec(slot: int) -> Dictionary:
 func smart_aim(slot: int) -> Dictionary:
 	match slot:
 		0:
-			var near := run.nearest_enemy(hero.pos, 14.0)
+			var near := run.nearest_in_sight(hero.pos, 14.0)
 			if near:
 				var d := run._flat(near.pos - hero.pos)
 				var dist := d.length()
@@ -186,7 +186,7 @@ func tick(dt: float) -> void:
 		if empowered():
 			t.atk_cd -= dt   # tick_status already counts down once; empowered totems fire twice as fast
 		if t.atk_cd <= 0.0:
-			var target := run.nearest_enemy(t.pos, t.atk_range)
+			var target := run.nearest_in_sight(t.pos, t.atk_range)
 			if target:
 				t.atk_cd = t.atk_time
 				t.face(target.pos - t.pos)
@@ -219,7 +219,7 @@ func on_teleport(_p: Vector3) -> void:
 func bot_wants(slot: int) -> bool:
 	match slot:
 		0:
-			var near := run.nearest_enemy(hero.pos, 11.0)
+			var near := run.nearest_in_sight(hero.pos, 11.0)
 			if near == null:
 				return false
 			if _alive_totems().size() < max_totems():
@@ -231,14 +231,14 @@ func bot_wants(slot: int) -> bool:
 					far = false
 			return far
 		1:
-			if run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 9.0) != null:
+			if run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 9.0) != null:
 				return true
 			return run.count_enemies(hero.pos, 9.0) >= 4
 		2:
 			var c := run.best_cluster(hero.pos, 11.0, 4.0)
 			return not c.is_empty() and int(c["count"]) >= 3
 		3:
-			if run.boss_units.size() > 0 and run.nearest_enemy(hero.pos, 12.0) != null:
+			if run.boss_units.size() > 0 and run.nearest_in_sight(hero.pos, 12.0) != null:
 				return true
 			return run.count_enemies(hero.pos, 10.0) >= 8 or (hero.hp < hero.max_hp * 0.45 and run.count_enemies(hero.pos, 8.0) >= 3)
 	return false

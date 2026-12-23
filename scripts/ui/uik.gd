@@ -3,7 +3,11 @@ extends RefCounted
 ## UI helpers: theme access, palette colors, icons, small widget factories.
 
 static var _theme: Theme = null
+static var _theme_lang := ""
 static var _icons := {}
+
+## Thai and Arabic stack marks above and below the letters: their lines need more air than the main font's.
+const LINE_GAP := {"th": 5, "ar": 7}
 
 
 static func theme() -> Theme:
@@ -12,6 +16,11 @@ static func theme() -> Theme:
 		if Art.has_method("make_theme"):
 			t = Art.make_theme()
 		_theme = t if t is Theme else Theme.new()
+	if _theme_lang != L.lang:
+		_theme_lang = L.lang
+		var gap: int = LINE_GAP.get(L.lang, 0)
+		_theme.set_constant("line_spacing", "Label", 3 + gap)
+		_theme.set_constant("line_separation", "RichTextLabel", gap)
 	return _theme
 
 
@@ -139,7 +148,7 @@ static func icon_button(text: String, icon_id: String, variation := "", min_size
 	var ic := icon_rect(icon_id, icon_px)
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	hb.add_child(ic)
-	var l := label(text, "", font_size)
+	var l := label(text, "HeadLabel", font_size)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -150,4 +159,79 @@ static func icon_button(text: String, icon_id: String, variation := "", min_size
 	b.set_meta("label", l)
 	b.set_meta("icon", ic)
 	b.set_meta("box", hb)
+	var fit := func(): fit_font(l, b.size.x - 16.0 - icon_px - 8.0)
+	b.resized.connect(fit)
+	l.minimum_size_changed.connect(fit)
 	return b
+
+
+## Translations run longer than English: step the font down (to 80%) until the line fits, and only then fall back to the ellipsis.
+## The same colour, light enough to read over the arena (dark violet and blood red are not).
+static func readable(c: Color) -> Color:
+	var lum := c.get_luminance()
+	return c if lum >= 0.56 else c.lerp(Color(1, 1, 1, c.a), (0.56 - lum) / (1.0 - lum))
+
+
+static func fit_font(l: Label, width: float) -> void:
+	var txt := l.atr(l.text) if l.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED else l.text
+	if width <= 0.0 or txt == "":
+		return
+	if not l.has_meta("fit_base"):
+		l.set_meta("fit_base", l.get_theme_font_size("font_size"))
+	var base: int = l.get_meta("fit_base")
+	var font := l.get_theme_font("font")
+	var pad := float(l.get_theme_constant("outline_size"))
+	var sz := base
+	while sz > maxi(12, int(base * 0.8)) and font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x + pad > width:
+		sz -= 1
+	if sz != l.get_theme_font_size("font_size"):
+		l.add_theme_font_size_override("font_size", sz)
+
+
+## For a wrapping label in a fixed frame: step the font down (to 65%) until no word is wider than `width`
+## and the text takes at most `lines` lines. The label breaks only between words. pin: also hold it at that width.
+static func fit_words(l: Label, width: float, lines := 2, pin := true) -> void:
+	var txt := l.atr(l.text) if l.auto_translate_mode != Node.AUTO_TRANSLATE_MODE_DISABLED else l.text
+	if width <= 0.0 or txt == "":
+		return
+	if not l.has_meta("fit_base"):
+		l.set_meta("fit_base", l.get_theme_font_size("font_size"))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	l.max_lines_visible = lines
+	if pin:
+		l.custom_minimum_size.x = width
+	var base: int = l.get_meta("fit_base")
+	var font := l.get_theme_font("font")
+	var room := width - 2.0
+	var sz := base
+	while sz > maxi(13, int(base * 0.65)):
+		var box := font.get_multiline_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, room, sz, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+		if box.x <= room and box.y <= font.get_height(sz) * lines + 1.0:
+			break
+		sz -= 1
+	l.add_theme_font_size_override("font_size", sz)
+
+
+## True on phones and tablets (or with --touch): no keyboard, so skills go without their Q W E R letters.
+static func touch_ui() -> bool:
+	return OS.has_feature("mobile") or Game.args.has("touch")
+
+
+const KEYS := ["Q", "W", "E", "R"]
+
+
+## A skill's name as shown in lists: "Q  Ember Totem" with a keyboard, "Ember Totem" on a phone.
+## form: which form it belongs to, for heroes with two skill sets ("beast").
+static func skill_title(id: String, slot: int, form := "") -> String:
+	var nm := L.t(DB.SKILLS[id]["name"])
+	if form != "":
+		nm += "  (%s)" % L.t(form)
+	return nm if touch_ui() else "%s  %s" % [KEYS[slot], nm]
+
+
+## Let a swipe that starts on scroll content reach its ScrollContainer: non-button Controls stop the touch by default.
+static func pass_touch(n: Node) -> void:
+	if n is Control and not n is BaseButton and n.mouse_filter == Control.MOUSE_FILTER_STOP:
+		n.mouse_filter = Control.MOUSE_FILTER_PASS
+	for c in n.get_children():
+		pass_touch(c)
