@@ -6,3 +6,6 @@ build/
 qa/soak/
 android/
 __pycache__/
+*.keystore
+*.jks
+keys/

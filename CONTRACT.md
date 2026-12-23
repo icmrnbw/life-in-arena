@@ -1,122 +1,121 @@
-# Emberpit build contract (code ⇄ visuals ⇄ QA)
+# How Emberpit fits together
 
-Native Android game built with **Godot 4.6** (GDScript only). Deliverable: a debug-signed APK.
-Design source: /mnt/project-files/plan/mvp-plan.md (heroes, skills, items, enemies, waves, art direction).
-Where this contract and the plan disagree, this contract wins.
+The API between the game code and the art, the rules new content has to follow, and every test hook. Numbers and texts
+live in `scripts/data.gd` and `scripts/modes.gd`; where this page and the code disagree, the code wins.
 
-## Environment
-- Godot binary: `godot` (4.6.stable, at /opt/godot). Android export templates are installed. The orchestrator owns Android export; agents don't export.
-- Project root: `/home/claude/emberpit` (local disk, fast). It gets synced to /mnt/project-files/emberpit by the orchestrator; don't work in /mnt/project-files directly.
-- Renderer: **GL Compatibility** (OpenGL ES 3 on phones). Don't use features the Compatibility renderer lacks (no SDFGI, no volumetric fog, no SSAO/SSR; glow/bloom, fog, ShaderMaterial, GPUParticles3D and CPUParticles3D are fine — prefer CPUParticles3D for safety).
-- Run with rendering (screenshots): `xvfb-run -a -s "-screen 0 1280x720x24" godot --rendering-driver opengl3 --path /home/claude/emberpit -- <args>` (llvmpipe works; audio errors are harmless).
-- Logic only: `godot --headless --path /home/claude/emberpit -- <args>`.
-- First run after adding files: `godot --headless --path /home/claude/emberpit --import` to import resources.
-- Parse check: `godot --headless --path /home/claude/emberpit --check-only --script res://path.gd` (or just run and read errors).
-- Base resolution 1280×720, stretch `canvas_items` + `expand`, landscape (sensor). Phones are ~20:9; UI must anchor to edges and survive 2400×1080, 2340×1080, 1920×1080 and 1600×720 windows. Respect `DisplayServer.get_display_safe_area()`.
-- Performance target: 60 fps on a mid-range 2021 Android phone with 60–80 enemies. Keep draw calls low: share meshes/materials; use MultiMeshInstance3D for repeated static props; no realtime shadows on enemies (blob shadows); at most one DirectionalLight3D with shadows (optional) and ≤ 4 OmniLights.
+## Setup
 
-## File ownership
-| Path | Owner |
-|---|---|
-| `scripts/**`, `scenes/**`, `project.godot` (except the `Art` autoload line and `[rendering]` section) | code agent |
-| `art/**` (scripts, shaders, procedural models, theme, icons), `scenes/art_preview.tscn` | visuals agent |
-| `tests/**`, `qa/**` | QA agent |
-| `CONTRACT.md`, `export_presets.cfg`, `tools/**` | orchestrator |
+- Godot 4.6, GDScript only, **GL Compatibility** renderer (OpenGL ES 3 on phones). What Compatibility lacks (SDFGI,
+  volumetric fog, SSAO) is off the table; use CPUParticles3D rather than GPUParticles3D.
+- `tools/setup_env.sh` installs Godot, the export templates and a minimal Android SDK on a fresh Linux machine.
+- After adding files: `godot --headless --path . --import`.
+- With pictures: `xvfb-run -a -s "-screen 0 2400x1080x24" godot --rendering-driver opengl3 --resolution 2400x1080 --path . -- <hooks>`.
+  Logic only: `godot --headless --path . -- <hooks>`.
+- Runs that go at the same time need their own save folder: set `XDG_DATA_HOME` to a different directory for each.
+- The canvas is 1280×720, `canvas_items` + `expand`, landscape. A 20:9 phone sees 1600×720, a 4:3 tablet 1280×960.
+  Panels must fit a height of 720, anchor to the edges and stay inside the safe area (`UIK`, `Hud._apply_safe_area`).
+- Frame budget: 60 fps on a mid-range 2021 phone with 60-80 foes. Share meshes and materials, no real-time shadows on
+  foes, few lights.
 
-## World layout (meters, y up, ground y=0, forward −Z)
-- Arena: circle centered (0,0), radius 22. Wall ring 22..24, impassable.
-- Pillars (impassable cylinders, radius 1.6): (-9, -6), (9, -6), (0, 10). (x, z)
-- Gates (enemy spawns at the wall): N (0,-22), E (22,0), W (-22,0), NE (15.5,-15.5). South faces the camp, no gate.
-- Camp: circle centered (0, 40), radius 9, not connected by walking (heroes teleport). Shop (-4, 42), Fountain (4, 42), hero spawn (0, 37).
-- Camera: Camera3D perspective, FOV 45, offset (0, 18, 14) from the hero, looking at it; fixed yaw.
+## World (metres, y up, forward is −Z)
 
-## `Art` autoload (art/art.gd, visuals agent)
-All functions must exist and never crash on unknown input (fall back to a generic look).
+- Arena: a circle of radius 22 around (0, 0), wall ring outside it. Pillars, gates, barrel stacks and kegs come from the
+  layout in `scripts/maps.gd` (`Maps.cur`); read them from there.
+- Camp: a circle of radius 9 around (0, 40), reached only by teleport.
+- Delve: `scripts/delve.gd` builds a dungeon instead of the arena. `Run` hides the difference:
+  `solid_at`, `blocks_shot`, `in_sight`, `nearest_in_sight`, `resolve_pos`, `steer_dir`, and `HeroKit.dash_end` work in
+  both. A hero kit or a foe must use these and never `run.arena` directly, or it breaks underground.
+- The camera looks at the hero from a fixed angle with a 45° field of view. `Game.fit_camera` widens it on screens
+  squarer than 16:9, so they see as much to the sides as a phone.
+
+## Simulation
+
+- `Run` steps the world in slices of at most 1/30 s, so `--timescale=20` headless plays the same game as real time.
+- One file per hero in `scripts/kits/` extends `HeroKit`. A summon strikes with its hero as the damage source.
+- Every hero's `"build"` in `data.gd` has to end in six finished items; `test_release` checks it.
+- A run is saved on every return to camp (`Profile.save_run`). Practice and training are not.
+
+## `Art` (autoload, `art/art.gd`)
+
+Every call survives an unknown name and falls back to a generic look.
+
 ```gdscript
-func setup_environment(world_env_parent: Node) -> void   # adds WorldEnvironment (sky/background, ambient, fog, glow, tonemap) + DirectionalLight3D
-func build_world(parent: Node3D) -> Dictionary            # arena, walls, pillars, gates, camp, shop, fountain, props; returns {"shop": Node3D, "fountain": Node3D}
-func create_unit(kind: String) -> Node3D                  # returns a node with the UnitVisual API below
-func create_projectile(kind: String) -> Node3D            # visual only; code moves it; may have `func tick(dt)`
-func fx(name: String, opts: Dictionary) -> Node            # spawns an effect into the current scene (Art keeps a reference to the 3D root set via set_fx_root)
-func set_fx_root(root: Node3D) -> void
-func icon(id: String) -> Texture2D                         # skill/item/portrait/misc icons, 128×128, cached
-func make_theme() -> Theme                                 # UI theme for all Controls (panels, buttons, labels, progress bars)
-var palette: Dictionary                                    # "ember","gold","hp","mana","xp","danger","text","dim","panel","frame" -> Color
+func setup_environment(parent: Node, theme := "ember")     # sky, fog, glow, tonemap, sun
+func build_world(parent: Node3D) -> Dictionary             # arena and camp; returns {"shop": Node3D, "fountain": Node3D}
+func build_dungeon(delve: Node3D) -> Node3D                # a Delve depth
+func create_unit(kind: String) -> Node3D                   # hero, foe, boss, summon or prop, see UnitVisual below
+func create_projectile(kind: String) -> Node3D             # visual only, faces −Z; the code moves it
+func set_fx_root(root: Node3D)                             # call before fx()
+func fx(name: String, opts: Dictionary) -> Node            # effects; the names are the cases in art/fx.gd
+func icon(id: String) -> Texture2D                         # 128 px, cached; skills, items, "portrait_<hero>", misc
+func make_theme() -> Theme
+var palette: Dictionary                                    # "ember", "gold", "hp", "mana", "xp", "danger", "text", ...
 ```
-UnitVisual API (on the returned Node3D; origin at feet, facing −Z; code moves/rotates it):
+
+`UnitVisual` (what `create_unit` returns; origin at the feet, facing −Z):
+
 ```gdscript
 var radius: float; var height: float
-func set_state(s: String) -> void   # "idle","run","attack","cast","hit","death","spawn"
-func flash(c: Color) -> void         # brief tint for damage/heal
-func set_tint(c: Color) -> void      # persistent tint (e.g. second Matron, elite enemies); Color.WHITE = none
+func set_state(s: String)            # "idle", "run", "attack", "cast", "hit", "death", "spawn"
+func flash(c: Color)                 # a brief tint for damage or healing
+func set_tint(c: Color)              # a lasting tint for elites and twins; Color.WHITE = none
+func show_weapon(on: bool)           # Skyspear's empty hand
 ```
-Animations are procedural (tweens / _process on pivot nodes). "death" ends collapsed or dissolved; code frees the node ~1.2 s after setting "death". "attack" and "cast" play once then return to the previous loop state.
 
-Unit kinds: heroes `ashwarden`, `riftdancer`, `hivemother`, `sanguine`, `snarewright`, `twinhide` (caster form), `twinhide_beast` (beast form, radius 0.6, height 2.1), `gravekeeper`, `stoneshaper`, `gunsmith`, `sunspeaker` (~1.8 m; a hero gets its coloured ground ring from `UnitVisual.HERO_RING`, else from `Art.palette[kind]` for any non-enemy rig); enemies `gnawer`, `shieldbearer`, `hexcaster`, `burrower`, `bloater`, `ironhulk` (plated biped, r 0.7, h 2.05), `veilwraith` (style "float", r 0.5, h 1.85); bosses `pit_brute`, `matron`, `hollow_choir`, `warden` (2.5–4× hero); summons `broodling`, `ember_totem`, `afterimage`, `choir_add`, `skeleton` (1.4 m biped), and static props (style "totem": no walk cycle, glow pulse, "attack" = a pulse/snap) `snare_trap` (r 0.5, h 0.3), `blast_charge` (r 0.45, h 0.6, lit fuse), `boulder` (r 0.9, h 1.6, centred at y 0.8; code may move/rotate the node), `stone_pillar` (r 0.9, h 2.6).
-Projectile kinds: `fire_bolt`, `spit`, `hex_bolt`, `boss_orb`, `hero_bolt`, `bullet`, `crossbow_bolt`, `spirit_lance`, `grave_bolt`, `blood_bolt` (all face −Z = travel direction; unknown kinds fall back to a generic bolt).
-
-Fx names; opts use Vector3 world positions (y ignored unless meaningful). Persistent fx return a Node with `func stop()` and optional `func set_params(opts)`; one-shot fx free themselves.
-| name | opts | kind |
-|---|---|---|
-| `hit` | pos, color? | one-shot |
-| `death_burst` | pos, color?, size? | one-shot |
-| `level_up` | pos | one-shot |
-| `heal` | pos | one-shot |
-| `gold` | pos, amount | one-shot floating coin/number |
-| `damage_number` | pos, amount, crit? , color? | one-shot floating number |
-| `teleport` | pos, color? | one-shot |
-| `telegraph_circle` | pos, radius, duration, color? | persistent, fills over duration, auto-stops; set_params({pos?, radius?, color?}) |
-| `telegraph_line` | from, to, width, duration | persistent, auto-stops |
-| `aim_circle` / `aim_line` | pos / from,to,width | persistent until stop(); skill aiming indicator (set_params each frame) |
-| `ash_wall` | from, to, duration | persistent |
-| `tether_pull` | pos, radius, color? | one-shot |
-| `foundry_aura` | target: Node3D, duration | persistent |
-| `slip_trail` | from, to, color? | one-shot |
-| `mark` | target: Node3D, color? | persistent until stop() |
-| `shatter` | pos, color? | one-shot |
-| `rift_strike` | pos | one-shot |
-| `brood_hatch` | pos | one-shot |
-| `rally_marker` | pos, duration, color? | persistent |
-| `sacrifice_explosion` | pos, radius, color? | one-shot |
-| `carapace` | target, duration | persistent |
-| `bloater_pool` | pos, radius, duration | persistent |
-| `beam` | from, to, width, duration, color? | persistent; set_params({from, to, width?, color?}) each frame |
-| `slam` | pos, radius, color? (crack glow + flash) | one-shot |
-| `fountain_heal` | pos | one-shot |
-| `buff_aura` | target: Node3D, radius?, color? | persistent until stop() |
-| `cone` | pos, dir: Vector3, range, angle (degrees, full width), color | one-shot sweeping wedge + sparks (cleaves, blasts, shoves) |
-| `zone` | pos, radius, duration, color | persistent ground circle with rim + motes; duration <= 0 = until stop(); set_params({pos?, radius?, color?}) |
-| `ring_burst` | pos, radius, color | one-shot expanding shockwave + dust/sparks |
-| `stone_ridge` | from, to, duration | persistent sandstone wall rising along the segment, auto-stops |
-| `blood_burst` | pos, size? | one-shot crimson splash |
-| `trap_snap` | pos | one-shot jaws snapping + olive sparks |
-| `explosion` | pos, radius, color? | one-shot fiery blast (bigger than hit) |
-| `soul_wisp` | from, to | one-shot mint wisp flying along an arc |
-| `form_shift` | pos | one-shot violet swirl + leaves |
-| `grave_marker` | pos, duration, size? (default 0.95 m), color? | persistent tiny mint tombstone glyph, one decal, no particles; fades over the last 1.5 s, auto-stops; up to 24 live (oldest recycled) |
-
-Icon ids: skills `ember_totem`, `ash_wall`, `tether_pull`, `foundry_heart`, `slip`, `shatter_mark`, `afterimage`, `rift_cascade`, `brood`, `rally_pheromone`, `volatile_sacrifice`, `queens_carapace`; items `iron_knuckles`, `swift_gloves`, `hide_vest`, `vigor_charm`, `focus_pendant`, `runners_boots`, `stout_belt`, `sage_circlet`, `emberbrand`, `bulwark_plate`, `wayfarer_treads`, `hivecore_sigil`, `bloodthirst_fang`, `wardens_aegis`, `healing_draught`, `mana_draught`, `tome_of_might`, `phoenix_feather`; portraits `portrait_ashwarden`, `portrait_riftdancer`, `portrait_hivemother`; wave-2 skills `crimson_cleave`, `blood_rush`, `hemorrhage`, `undying_pact`, `snare_trap`, `blast_charge`, `tripwire`, `killing_field`, `spirit_lance`, `moonwell`, `rend`, `pounce`, `shift`, `twin_fury`, `raise_dead`, `corpse_blast`, `grave_chill`, `open_graves`, `rock_shove`, `stone_ridge`, `quake`, `avalanche`, `hot_reload`, `scattershot`, `mortar`, `deadeye`, `sunbeam`, `solar_flare`, `sanctum`, `dawn_lance`; portraits `portrait_sanguine`, `portrait_snarewright`, `portrait_twinhide`, `portrait_gravekeeper`, `portrait_stoneshaper`, `portrait_gunsmith`, `portrait_sunspeaker`; misc `gold`, `life`, `attack`, `armor`, `speed`, `pause`, `shop`.
+- One-shot effects free themselves. Lasting ones return a node with `stop()` and `set_params(opts)`; auto-stop ones take
+  a `duration`.
+- Projectiles need a solid body: pale colours in additive blending burn out against the lit floor.
+- In Delve only real lights shine (emission in UV.x of 0.9 or more); everything else follows the lantern.
+- Never leave a CPUParticles3D visible before it first emits: Mali GPUs draw it as a black disc.
 
 ## UI
-Code builds all UI (Control nodes, in scenes or code) and applies `Art.make_theme()` to the root Control. Use theme type variations visuals will define: `PanelContainer` variants `"FramePanel"`, `"DarkPanel"`; `Button` variants `"PrimaryButton"`, `"SkillButton"`, `"ShopItemButton"`; `Label` variants `"TitleLabel"`, `"BannerLabel"`, `"SmallLabel"`; `ProgressBar` variants `"HpBar"`, `"ManaBar"`, `"XpBar"`, `"BossBar"`, `"FlowBar"`. If a variation is missing, the default theme still works. Use `Art.palette` for any colors code sets directly. Touch targets ≥ 96 px in the 1280×720 base (≈ 48 dp). Default font: Godot's built-in; visuals may set font sizes/outline/shadow in the theme (no downloaded fonts).
 
-## Debug / test hooks (code agent provides; QA relies on them)
-Command-line user args after `--`:
-- `--hero=<id>` start a run immediately with that hero (skip menus)
-- `--wave=<n>` start at wave n (with level/gold appropriate for that wave)
-- `--autoplay` bot plays: moves toward/around enemies, kites, casts skills when ready, levels skills, buys recommended items in prep, skips prep
-- `--timescale=<x>` Engine.time_scale
-- `--god` invulnerable hero
-- `--quit-after=<seconds>` quit after N real seconds
-- `--report=<path>` on quit/run end write JSON: {hero, result, wave_reached, level, gold_earned, kills, deaths, lives_left, duration_s, avg_fps, min_fps, errors}
-- `--screenshot-dir=<dir>` + `--screenshot-every=<seconds>` save viewport PNGs periodically
-- `--scene=menu|hero_select|shop|hud|play|records|offer|training` open a specific screen for screenshot review (`play` takes `--mode=<id>` to preselect a mode); `--scene=shop --tab=basic|advanced|consumable|upgrades` opens a shop tab
-- `--mode=classic|random|endless|daily|practice|training` and `--tier=normal|hard|extreme` set the run's mode and tier (`--date=YYYY-MM-DD` picks a Daily Run's day). See `scripts/modes.gd`.
-- `--weather=<id>` pin one weather for the whole run (ids in `DB.WEATHER`); `--arena=topple|crumble` force the boss-fight arena changes in any wave (pillars at 3 s and 5 s, rim at 3 s and 12 s).
-- `--soak`: crash soak monitor (`scripts/soak.gd`); adds a `soak` section (issues, camp-visit node counts, longest frame) to the `--report` JSON. `--soak-freeze-ms=<ms>` (default 1500) and `--soak-wave-limit=<sim s>` (default 600) tune it. Driven by `tools/soak.py`.
-- `--allies=N` brings N AI ally heroes (picked for the hero), `--ally=<id>,<id>` exactly these; `--duel=<id>` offers a camp duel against that rival every prep (and picks Duel Ladder rivals); `--duels` makes the autoplay bot accept duels; `--mode=duels` is the Duel Ladder; `--scene=camp|duel` opens camp with the duel offer, or a duel under way.
-- `--profile`: let a `--hero` run update the saved profile (records, unlocks, saved run); off by default so bot runs don't touch it. Tests point `Profile.use_paths()` at test files.
-A global `Game` (autoload or the main node) exposes `state` Dictionary (phase, wave, lives, gold, level, enemies_alive).
+Screens are built in code (`scripts/ui/`) with `Art.make_theme()` on the root. Theme variations: `FramePanel`, `DarkPanel`;
+`PrimaryButton`, `SkillButton`, `ShopItemButton`; `TitleLabel`, `BannerLabel`, `SmallLabel`; `HpBar`, `ManaBar`, `XpBar`,
+`BossBar`, `FlowBar`. Touch targets are at least 96 px on the 1280×720 canvas where the layout allows it. Every list
+scrolls by swiping its content (`UIK.pass_touch`). Text goes through `L.t` / `L.f`; see README for the languages.
 
-## IP rules (QA enforces)
-No Blizzard/Warcraft names, assets, icons, fonts, sounds, UI frame layouts, or recognizable character designs. No "Life in Arena" anywhere. Everything procedural/original. Look: "resemble Warcraft but smooth enough for modern mobile gaming" = chunky stylized fantasy, saturated hand-painted-feel color, readable silhouettes, warm ember light, smooth 60 fps.
+## Hooks (after `--` on the command line)
+
+Runs:
+
+| Hook | What it does |
+| --- | --- |
+| `--hero=<id>` | start a run with this hero right away |
+| `--wave=<n>` | start at wave n with the level and gold a player would have |
+| `--mode=<id>` `--tier=normal\|hard\|extreme` `--heat=<n>` | as on the Play screen; ids in `scripts/modes.gd` |
+| `--map=pit\|hollow` `--seed=<n>` `--date=YYYY-MM-DD` | arena, Delve layout seed, Daily Run's day |
+| `--weather=<id>` | one weather for the whole run (`DB.WEATHER`) |
+| `--arena=topple\|crumble` | force the boss-fight arena changes in any wave |
+| `--allies=<n>` / `--ally=<id>,<id>` | bring n picked allies, or exactly these |
+| `--duel=<id>` `--duels` | offer this rival every prep; let the bot accept duels |
+| `--tune=hp:0.85,dmg:0.9,gold:1.1,xp:1.1` | try other tier numbers without touching `Modes.TIERS` |
+| `--god` | the hero can't be hurt |
+| `--profile` | let a `--hero` run write to the saved profile (off by default) |
+
+Bot and reports:
+
+| Hook | What it does |
+| --- | --- |
+| `--autoplay` | the bot plays: shops the recommended build, kites, dodges, digs into barrel stacks |
+| `--autoplay=casual` | the same plans, but slow to react and forgetful; stands in for an average player |
+| `--autoplay=passive` | walks at the nearest foe and taps skills; for difficulty floors |
+| `--noshop=<n>` `--pens=0` | buy nothing before wave n+1; no barrel corridors |
+| `--timescale=<x>` `--quit-after=<s>` | game speed; stop after s real seconds |
+| `--report=<file>` | JSON at the end: result, deaths, items, damage by skill, every wave with its lowest HP |
+| `--soak` `--soak-freeze-ms=<ms>` `--soak-wave-limit=<s>` | the crash and leak monitor, driven by `tools/soak.py` |
+
+Pictures:
+
+| Hook | What it does |
+| --- | --- |
+| `--screenshot-dir=<dir>` `--screenshot-every=<s>` `--shots-only` | save the screen as PNG |
+| `--scene=<name>` | open one screen: menu, hero_select, play, records, altar, languages, settings, credits, offer, training, heroes, shop, pause, skills, end, victory, hud, camp, duel, relic, stairs |
+| `--tab=` `--item=` `--skin=` `--menu-hero=` | details of that screen |
+| `--lang=<code>` `--nohud` `--touch` | language, hide the HUD, touch controls on a computer |
+
+## IP rules
+
+No Blizzard or Warcraft names, assets, icons, fonts, sounds or frame layouts, and no recognisable character designs.
+Everything is original and made by code. The look: chunky stylised fantasy with saturated colours, readable silhouettes
+and warm ember light, smooth on a phone.

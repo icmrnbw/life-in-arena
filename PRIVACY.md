@@ -1,6 +1,6 @@
 # Emberpit privacy policy
 
-Last updated: 18 November 2026
+Last updated: 23 December 2026
 
 Emberpit is a single-player game. It works fully offline.
 

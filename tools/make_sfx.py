@@ -348,11 +348,6 @@ def _relic(_i):
     return room(mix(2.2, *lay), 1.1, 0.35)
 
 
-@sound("tick")
-def _tick(_i):
-    return mix(0.05, (0, 0.8 * wood(1900)))
-
-
 @sound("count")
 def _count(_i):
     return mix(0.35, (0, wood(520, 0.8)), (0, bell(784.0, 0.11, 0.6)))

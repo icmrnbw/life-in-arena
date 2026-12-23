@@ -77,6 +77,19 @@ jobs:
             || echo "export/android/java_sdk_path = \"$JAVA_HOME\"" >> "$E"
           timeout 300 godot --headless --path . --import > /dev/null 2>&1 || true
 
+      # Apps that target API 36 lose the classic Back button on Android 16 unless they opt out: the system stops calling
+      # onBackPressed, which is all Godot 4.6 listens to, and Back would close the game instead of pausing it.
+      - name: Install the Gradle build template and keep the Back button working
+        run: |
+          mkdir -p android/build
+          unzip -oq ~/.local/share/godot/export_templates/$GODOT_TPL/android_source.zip -d android/build
+          chmod +x android/build/gradlew
+          echo "$GODOT_TPL" > android/.build_version
+          touch android/build/.gdignore
+          MF=android/build/src/main/AndroidManifest.xml
+          sed -i 's#^\( *\)android:allowBackup="false"#\1android:enableOnBackInvokedCallback="false"\n&#' $MF
+          grep -q 'enableOnBackInvokedCallback="false"' $MF || { echo "::error::The template manifest changed: the Back button opt-out was not added"; exit 1; }
+
       - name: Upload key (real one from secrets, else a throwaway test key)
         id: key
         env:
@@ -108,8 +121,7 @@ jobs:
           CODE=$(grep -m1 '^version/code=' export_presets.cfg | cut -d= -f2)
           echo "ver=$VER" >> $GITHUB_OUTPUT; echo "code=$CODE" >> $GITHUB_OUTPUT
           mkdir -p build/out
-          # --install-android-build-template unpacks the Gradle project into android/ before the first export
-          timeout 1500 godot --headless --path . --install-android-build-template --export-release "Android Release" build/out/emberpit-$VER.aab 2>&1 | tee build/export-aab.log | grep -E "ERROR|error|DONE|BUILD" || true
+          timeout 1500 godot --headless --path . --export-release "Android Release" build/out/emberpit-$VER.aab 2>&1 | tee build/export-aab.log | grep -E "ERROR|error|DONE|BUILD" || true
           timeout 1200 godot --headless --path . --export-release "Android Release APK" build/out/emberpit-$VER-release.apk 2>&1 | tee build/export-apk.log | grep -E "ERROR|error|DONE|BUILD" || true
           ls -la build/out
           test -s build/out/emberpit-$VER.aab || { echo "::error::No .aab was produced"; tail -80 build/export-aab.log; exit 1; }
@@ -125,6 +137,8 @@ jobs:
           echo "$MAN" | grep -E "uses-sdk|allowBackup|debuggable|VIBRATE|versionCode" || true
           echo "$MAN" | grep -q 'targetSdkVersion="36"' || { echo "::error::The bundle does not target API 36"; exit 1; }
           if echo "$MAN" | grep -q 'debuggable="true"'; then echo "::error::The bundle is debuggable"; exit 1; fi
+          echo "$MAN" | grep -q 'enableOnBackInvokedCallback="false"' || { echo "::error::Back would close the game on Android 16"; exit 1; }
+          echo "$MAN" | grep -q 'appCategory="game"\|appCategory="0"' || echo "::warning::The bundle is not marked as a game: tablets may ignore the landscape lock"
           "$BT/aapt2" dump badging build/out/emberpit-$VER-release.apk | grep -E "^package|targetSdkVersion" || true
           "$BT/apksigner" verify --print-certs build/out/emberpit-$VER-release.apk | head -3
           jarsigner -verify build/out/emberpit-$VER.aab > /dev/null && echo "bundle signature OK"
