@@ -13,7 +13,7 @@ mode=${1:-release}
 mkdir -p build
 godot --headless --path . --import >/dev/null 2>&1 || true
 if [ "$mode" = release ]; then
-  : "${EMBERPIT_KEYSTORE:?the permanent key is needed, see the top of this script}" "${EMBERPIT_KEY_PASS:?the key password is needed}"
+  : "${EMBERPIT_KEYSTORE:?not set, see the top of this script}" "${EMBERPIT_KEY_PASS:?not set, see the top of this script}"
   export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$EMBERPIT_KEYSTORE"
   export GODOT_ANDROID_KEYSTORE_RELEASE_USER="${EMBERPIT_KEY_ALIAS:-emberpit}"
   export GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD="$EMBERPIT_KEY_PASS"
