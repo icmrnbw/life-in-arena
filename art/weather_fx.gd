@@ -80,11 +80,7 @@ func setup(run_node: Node) -> void:
 	embers.gravity = Vector3(0, -0.6, 0)
 
 
-func _streaks(amount: int, c: Color, sz: Vector2) -> CPUParticles3D:
-	var p := CPUParticles3D.new()
-	var q := QuadMesh.new()
-	q.size = sz
-	p.mesh = q
+static func streak_mat() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
@@ -93,7 +89,15 @@ func _streaks(amount: int, c: Color, sz: Vector2) -> CPUParticles3D:
 	m.vertex_color_use_as_albedo = true
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
 	m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	p.material_override = m
+	return m
+
+
+func _streaks(amount: int, c: Color, sz: Vector2) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = sz
+	p.mesh = q
+	p.material_override = streak_mat()
 	p.amount = amount
 	p.lifetime = 0.62
 	p.local_coords = false
@@ -174,6 +178,17 @@ func follow(p: Vector3) -> void:
 	embers.global_position = p + Vector3(0, 12.0, 1.5)
 
 
+static func bolt_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.disable_fog = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = Color(1.4, 1.7, 2.6, 1.0)
+	return m
+
+
 ## A jagged bolt from the sky onto `p`, with a short bright flash of the whole scene.
 func lightning(p: Vector3) -> void:
 	flash = 1.0
@@ -195,13 +210,7 @@ func lightning(p: Vector3) -> void:
 		st.add_vertex(a + Vector3(w, 0, 0)); st.add_vertex(b + Vector3(w, 0, 0)); st.add_vertex(b + Vector3(-w, 0, 0))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.disable_fog = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.albedo_color = Color(1.4, 1.7, 2.6, 1.0)
+	var m := bolt_mat()
 	mi.material_override = m
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)

@@ -197,6 +197,7 @@ func _ensure_backdrop() -> void:
 		Art.build_world(w)
 	if Art.has_method("set_fx_root"):
 		Art.set_fx_root(w)
+	Art.warm_up(w, CAM_POS.lerp(CAM_LOOK, 2.2))   # in the middle of the picture, just under the ground
 	if Art.has_method("menu_camp"):
 		Art.menu_camp(w, FIRE_POS)
 	# a hero resting by the fire

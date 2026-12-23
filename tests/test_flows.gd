@@ -11,6 +11,8 @@ var _section := ""
 var _log := preload("res://tests/err_sink.gd").new()
 var _err_mark := 0
 var main: Node
+var _ready_shaders := {}      # _built_shaders() once the title is up
+var _late := []               # the tests that needed a program the title had not built
 
 
 func section(s: String) -> void:
@@ -85,12 +87,17 @@ func _main() -> void:
 	# keep test runs out of the real saved profile
 	Profile.use_paths("user://test_profile.json", "user://test_saved_run.json")
 	Profile.reset()
+	for f in _built_shaders():
+		DirAccess.remove_absolute(f)      # like the first launch after an install
 	main = load("res://scenes/main.tscn").instantiate()
 	get_tree().root.add_child(main)
-	await frames(3)
-	for t in ["menu_flow", "hero_gallery", "touch", "pause_back_focus", "shop_flow", "end_screens", "modes_flow", "meta_flow", "release_prep", "credits"]:
+	await frames(10)
+	_ready_shaders = _built_shaders()
+	for t in ["menu_flow", "hero_gallery", "touch", "pause_back_focus", "shop_flow", "end_screens", "modes_flow", "meta_flow", "release_prep", "credits", "shader_warm_up"]:
 		if Game.arg("only", t) == t:      # -- --only=credits runs just that one
 			await call("test_" + t)
+			if _late_shaders() > 0 and t != "hero_gallery":      # its stage has lights of its own, and a menu may take a moment to open
+				_late.append("the test " + t)
 	_end_section()
 	OS.remove_logger(_log)
 	print("\n==== RESULT: %d passed, %d failed" % [passed, failed])
@@ -1016,3 +1023,92 @@ func _credits_over(menu: Node, where: String) -> void:
 	press_back()
 	await frames(2)
 	check(menu.find_child("CreditsPanel", true, false) == null and menu.find_child("SettingsPanel", true, false) != null or menu.name == "SettingsPanel" and menu.find_child("CreditsPanel", true, false) == null, where + ": Back closes the credits and leaves the settings open")
+
+
+## Every program the GL renderer has built so far: its file in the disk cache -> that file's size, which grows when the
+## same shader is built again for another kind of light or drawing.
+func _built_shaders(dir := OS.get_user_data_dir() + "/shader_cache/SceneShaderGLES3") -> Dictionary:
+	var out := {}
+	var d := DirAccess.open(dir)
+	if d == null:
+		return out
+	for sub in d.get_directories():
+		out.merge(_built_shaders(dir + "/" + sub))
+	for f in d.get_files():
+		out[dir + "/" + f] = FileAccess.open(dir + "/" + f, FileAccess.READ).get_length()
+	return out
+
+
+## The programs built since the title came up, forgotten again so that the next call names only its own.
+func _late_shaders() -> int:
+	var n := 0
+	var now := _built_shaders()
+	for f in now:
+		if _ready_shaders.get(f, -1) != now[f]:
+			n += 1
+	_ready_shaders = now
+	return n
+
+
+## Building a program stops a phone for a tenth of a second or more. The title screen builds them all
+## (art/warm_up.gd), so nothing in a fight may need a new one.
+func test_shader_warm_up() -> void:
+	section("no fight waits for a shader")
+	if _ready_shaders.is_empty():
+		print("  skipped: this video driver doesn't cache programs, so there is nothing to look at")
+		return
+	var late := _late.duplicate()
+	get_viewport().scaling_3d_scale = 0.25      # what is drawn matters here, not how it looks
+	for m in [["classic", "pit"], ["classic", "hollow"], ["delve", "pit"]]:
+		var c := Modes.config(m[0], "normal", {"map": m[1], "seed": 3})
+		c["counts"] = false
+		main.start_run("ashwarden", 4, c)
+		await frames(6)
+		Game.run.skip_prep()
+		await frames(20)
+		if _late_shaders() > 0:
+			late.append("%s on %s" % m)
+	main.start_run("ashwarden", 3, Modes.config("practice", "normal"))
+	await frames(6)
+	var r: Run = Game.run
+	var at := r.hero.pos
+	var src := FileAccess.get_file_as_string("res://art/fx.gd")
+	var arm := RegEx.create_from_string("(?m)^\\t\\t\"([a-z_]+)\":")
+	var kinds := {}
+	for m in arm.search_all(src.substr(src.find("func spawn("))):
+		kinds[m.get_string(1)] = true
+	check(kinds.size() > 30, "found the effects to try", str(kinds.size()))
+	for k in kinds:
+		Art.fx(k, {"pos": at + Vector3(1, 0, 0), "from": at, "to": at + Vector3(3, 0, 0), "radius": 2.0, "duration": 0.5, "amount": 5, "dir": Vector3.FORWARD})
+	await frames(10)
+	if _late_shaders() > 0:
+		late.append("effects")
+	var things := []
+	for k in ["fire_bolt", "hex_bolt", "boss_orb", "bullet", "crossbow_bolt", "frost_bolt", "vial"]:
+		things.append(Art.create_projectile(k))
+	for k in DB.ENEMIES.keys() + DB.HERO_ORDER + ["broodling", "ember_totem", "skeleton", "snare_trap", "blast_charge", "boulder", "stone_pillar", "afterimage"]:
+		things.append(Art.create_unit(k))
+	for t in things:
+		r.fx_root.add_child(t)
+		t.global_position = at + Vector3(randf_range(-4, 4), 0, randf_range(-3, 3))
+	await frames(8)
+	if _late_shaders() > 0:
+		late.append("shots and units")
+	for t in things:
+		t.queue_free()
+	for w in DB.WEATHER:
+		r.weather.pin(w)
+		r.weather.vis.lightning(at)
+		await frames(8)
+		if _late_shaders() > 0:
+			late.append("weather " + w)
+	r.arena.vis.crack(16.0, 20.0, 1.0)
+	await frames(3)
+	r.arena.vis.collapse(16.0, 20.0)
+	await frames(8)
+	if _late_shaders() > 0:
+		late.append("the crumbling rim")
+	get_viewport().scaling_3d_scale = 1.0
+	check(late.is_empty(), "everything a fight draws was built on the title screen", ", ".join(late))
+	main.show_title()
+	await frames(2)

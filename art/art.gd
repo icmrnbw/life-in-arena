@@ -12,6 +12,7 @@ const UiTheme := preload("res://art/ui_theme.gd")
 const WeatherFx := preload("res://art/weather_fx.gd")
 const ArenaFx := preload("res://art/arena_fx.gd")
 const Dungeon := preload("res://art/dungeon.gd")
+const WarmUp := preload("res://art/warm_up.gd")
 
 var palette := {
 	"ember": Color("ff7a2f"), "gold": Color("f2c14e"), "hp": Color("d83a3a"), "mana": Color("3a7bd8"),
@@ -31,6 +32,7 @@ var _unit_count := 0
 var _shadow_mmi: MultiMeshInstance3D
 var _theme: Theme
 var _fx: RefCounted
+var _ahead: Array[Callable] = []   # icons and models still to be drawn ahead of time, see warm_up()
 
 func _ready() -> void:
 	_fx = Fx.new()
@@ -135,6 +137,28 @@ func arena_fx(run_node: Node) -> Node:
 	run_node.add_child(a)
 	a.setup(run_node)
 	return a
+
+
+## Once per launch, from the title screen: gets ready what the first fight and the first visit to the shop would have to
+## wait for. One of every material is drawn at `pos` (somewhere in view but under the ground, see art/warm_up.gd), then
+## the icons and the foes follow, a few each frame.
+func warm_up(parent: Node3D, pos: Vector3) -> void:
+	if parent == null or WarmUp.done:
+		return
+	var w: Node3D = WarmUp.new()
+	parent.add_child(w)
+	w.global_position = pos
+	w.setup(_fx)
+	for id in Icons.all_ids():
+		_ahead.append(Icons.get_icon.bind(id))
+	for k in DB.ENEMIES:
+		_ahead.append(Rigs.get_rig.bind(k))
+
+
+func _draw_ahead() -> void:
+	var until := Time.get_ticks_usec() + 4000      # a quarter of a frame
+	while not _ahead.is_empty() and Time.get_ticks_usec() < until:
+		(_ahead.pop_front() as Callable).call()
 
 
 func weather_fx(run_node: Node) -> Node:
@@ -267,6 +291,7 @@ func _diag(dt: float) -> void:
 
 func _process(_dt: float) -> void:
 	_update_occluders(_dt)
+	_draw_ahead()
 	if _diag_on:
 		_diag(_dt)
 	if _units.is_empty():

@@ -4,6 +4,8 @@ extends CanvasLayer
 signal pause_requested
 signal skills_info_requested
 
+const ShopUi := preload("res://scripts/ui/shop_ui.gd")   # comes in with the HUD, so the first visit doesn't wait for it
+
 var run: Run
 var root: Control
 var controls: Control
@@ -973,7 +975,7 @@ func open_shop() -> void:
 	if not run.shop_open_allowed():
 		show_toast("The shop opens between waves", UIK.col("dim", Color.GRAY))
 		return
-	shop = load("res://scripts/ui/shop_ui.gd").new()
+	shop = ShopUi.new()
 	shop.z_index = 10   # above the HUD's right column
 	root.add_child(shop)
 	shop.setup(run, self)

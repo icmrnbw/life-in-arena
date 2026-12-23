@@ -46,6 +46,7 @@ func build_dungeon(delve: Node3D) -> Node3D                # a Delve depth
 func create_unit(kind: String) -> Node3D                   # hero, foe, boss, summon or prop, see UnitVisual below
 func create_projectile(kind: String) -> Node3D             # visual only, faces −Z; the code moves it
 func set_fx_root(root: Node3D)                             # call before fx()
+func warm_up(parent: Node3D, pos: Vector3)                 # title screen, once: shaders, icons and foes get ready
 func fx(name: String, opts: Dictionary) -> Node            # effects; the names are the cases in art/fx.gd
 func icon(id: String) -> Texture2D                         # 128 px, cached; skills, items, "portrait_<hero>", misc
 func make_theme() -> Theme
@@ -66,6 +67,8 @@ func show_weapon(on: bool)           # Skyspear's empty hand
   a `duration`.
 - Projectiles need a solid body: pale colours in additive blending burn out against the lit floor.
 - In Delve only real lights shine (emission in UV.x of 0.9 or more); everything else follows the lantern.
+- A material that a fight draws belongs in art/warm_up.gd too: building its program in the middle of a fight stops a
+  phone for a tenth of a second or more. `test_flows.gd` (shader_warm_up) names the ones that are missing.
 - Never leave a CPUParticles3D visible before it first emits: Mali GPUs draw it as a black disc.
 
 ## UI

@@ -24,6 +24,8 @@ The first full version.
 
 **Smoother**
 - A crowd of 75 foes takes half the processor time it used to.
+- The first fight and the first visit to the shop no longer stutter: shaders, icons and models are ready before you leave
+  the title screen.
 
 **Good to know**
 - This and all later versions are signed with one permanent key, so updates install over each other and keep your

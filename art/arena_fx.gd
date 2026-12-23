@@ -13,28 +13,43 @@ var _t := 0.0
 var _crack_t := 0.0
 
 
+static func crack_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.disable_fog = true
+	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+static func void_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+
+static func debris_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("5a5462")
+	return m
+
+
 func setup(_run_node: Node) -> void:
 	name = "ArenaFx"
 	crack_mi = MeshInstance3D.new()
 	crack_mi.name = "RimCrack"
-	_crack_mat = StandardMaterial3D.new()
-	_crack_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_crack_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_crack_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	_crack_mat.disable_fog = true
-	_crack_mat.vertex_color_use_as_albedo = true
-	_crack_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_crack_mat = crack_mat()
 	crack_mi.material_override = _crack_mat
 	crack_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	crack_mi.visible = false
 	add_child(crack_mi)
 	void_mi = MeshInstance3D.new()
 	void_mi.name = "RimVoid"
-	var vm := StandardMaterial3D.new()
-	vm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	vm.vertex_color_use_as_albedo = true
-	vm.cull_mode = BaseMaterial3D.CULL_DISABLED
-	void_mi.material_override = vm
+	void_mi.material_override = void_mat()
 	void_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	void_mi.visible = false
 	add_child(void_mi)
@@ -48,9 +63,7 @@ func setup(_run_node: Node) -> void:
 	debris.lifetime = 1.8
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.6, 0.4, 0.5)
-	var dm := StandardMaterial3D.new()
-	dm.albedo_color = Color("5a5462")
-	bm.material = dm
+	bm.material = debris_mat()
 	debris.mesh = bm
 	debris.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
 	debris.emission_ring_axis = Vector3.UP

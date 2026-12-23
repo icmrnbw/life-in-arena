@@ -51,6 +51,7 @@ func _main() -> void:
 	await test_endless_lives_in_the_shop()
 	await test_stone_opens_over_the_hero()
 	await test_hud_counts_only_real_foes()
+	await test_drawn_ahead()
 	_end_section()
 	print("\n==== RESULT: %d passed, %d failed" % [passed, failed])
 	for f in fails:
@@ -1299,3 +1300,35 @@ func test_hud_counts_only_real_foes() -> void:
 	r.hud._process(0.0)
 	check(r.phase == "clear" and r.hud.left_label.text == "", "none left: no counter", "%s: %s" % [r.phase, r.hud.left_label.text])
 	await free_run(r)
+
+
+## Icons and models are drawn by code when they are first asked for. All the shop's icons at once froze its first opening,
+## and three new kinds of foe the start of a wave. The title screen gets them ready now, a few at a time.
+func test_drawn_ahead() -> void:
+	section("icons and foes are ready before anybody asks for them")
+	Art.Icons._cache.clear()
+	Art.Rigs._cache.clear()
+	UIK._icons.clear()
+	Art.WarmUp.done = false
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	get_tree().root.add_child(main)
+	await get_tree().process_frame
+	for i in 600:
+		if Art._ahead.is_empty():
+			break
+		await get_tree().process_frame
+	var missing := DB.ENEMIES.keys().filter(func(k): return not Art.Rigs._cache.has(k))
+	check(missing.is_empty(), "every kind of foe is built", str(missing))
+	var ready: Array = Art.Icons._cache.keys()
+	for open in [main.show_play, main.show_hero_select, main.show_gallery, main.show_records, main.show_altar.bind(main.show_title), main.show_title,
+			main.start_run.bind("gunsmith", 3, Modes.config("classic", "normal"))]:
+		open.call()
+		await get_tree().process_frame
+	var hud = Game.run.hud
+	for open in [hud.open_shop, hud.close_shop, main.pause_game, main.resume_game, main.show_skill_info]:
+		open.call()
+		await get_tree().process_frame
+	var late: Array = Art.Icons._cache.keys().filter(func(id): return not ready.has(id))
+	check(late.is_empty(), "no screen has to draw an icon", "%d late: %s" % [late.size(), str(late.slice(0, 12))])
+	main.queue_free()
+	await get_tree().process_frame

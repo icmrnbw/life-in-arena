@@ -662,6 +662,16 @@ static func vault_bars(dv: Delve, on: bool) -> void:
 		(b as Node3D).visible = on
 
 
+static var _eyes_mat: ShaderMaterial
+
+static func eyes_mat() -> ShaderMaterial:
+	if _eyes_mat == null:
+		_eyes_mat = ShaderMaterial.new()
+		_eyes_mat.shader = Shader.new()
+		_eyes_mat.shader.code = EYES_SHADER
+	return _eyes_mat
+
+
 ## Glowing eyes for foes out in the dark (Delve._eyes_tick fills the instances).
 static func _eyes(root: Node3D) -> void:
 	var qm := QuadMesh.new()
@@ -675,11 +685,7 @@ static func _eyes(root: Node3D) -> void:
 	var mi := MultiMeshInstance3D.new()
 	mi.name = "Eyes"
 	mi.multimesh = mm
-	var sm := ShaderMaterial.new()
-	var s := Shader.new()
-	s.code = EYES_SHADER
-	sm.shader = s
-	mi.material_override = sm
+	mi.material_override = eyes_mat()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	mi.custom_aabb = AABB(Delve.ORIGIN + Vector3(0, -5, 0), Vector3(Delve.W * Delve.CELL, 20, Delve.H * Delve.CELL))
 	root.add_child(mi)
