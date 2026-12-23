@@ -39,7 +39,7 @@ jobs:
         if: steps.godot-cache.outputs.cache-hit != 'true'
         run: |
           sudo mkdir -p /opt/godot && sudo chown $USER /opt/godot
-          curl -sSL -o /tmp/g.zip https://github.com/godotengine/godot/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/g.zip https://github.com/godotengine/godot/releases/download/$GODOT/Godot_v${GODOT}_linux.x86_64.zip
           unzip -oq /tmp/g.zip -d /opt/godot
 
       - name: Set up
