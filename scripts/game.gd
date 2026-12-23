@@ -173,9 +173,10 @@ func apply_settings() -> void:
 
 ## Screens squarer than 16:9 (tablets, unfolded phones) get a taller view, not a narrower one: whatever a 16:9 screen
 ## shows from side to side stays in frame.
-func fit_camera(cam: Camera3D, fov: float) -> void:
+## `shape` is the narrowest screen (width / height) the plain `fov` still works for.
+func fit_camera(cam: Camera3D, fov: float, shape := 16.0 / 9.0) -> void:
 	var view := get_viewport().get_visible_rect().size
-	var squeeze := (16.0 / 9.0) * view.y / maxf(1.0, view.x)
+	var squeeze := shape * view.y / maxf(1.0, view.x)
 	cam.fov = fov if squeeze <= 1.0 else rad_to_deg(2.0 * atan(tan(deg_to_rad(fov * 0.5)) * squeeze))
 
 

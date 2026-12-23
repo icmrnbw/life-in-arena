@@ -20,6 +20,7 @@ const SEAT_POS := Vector3(-5.56, 0, 70.83)
 const CAM_POS := Vector3(-3.9, 2.3, 77.6)
 const CAM_LOOK := Vector3(-2.0, 1.0, 70.6)
 const CAM_FOV := 40.0
+const CAM_SHAPE := 2.1   # on squarer screens step back, or the hero by the fire is cut off
 
 
 func _ready() -> void:
@@ -170,7 +171,7 @@ func _process(delta: float) -> void:
 		var off := Vector3(sin(_sway * 0.21) * 0.25, sin(_sway * 0.17) * 0.08, cos(_sway * 0.13) * 0.15)
 		backdrop_cam.position = CAM_POS + off
 		backdrop_cam.look_at(CAM_LOOK + off * 0.3, Vector3.UP)
-		Game.fit_camera(backdrop_cam, CAM_FOV)
+		Game.fit_camera(backdrop_cam, CAM_FOV, CAM_SHAPE)
 
 
 # ---------------------------------------------------------------- screens
@@ -212,7 +213,7 @@ func _ensure_backdrop() -> void:
 		if u.has_method("set_state"):
 			u.call("set_state", "sit")
 	backdrop_cam = Camera3D.new()
-	Game.fit_camera(backdrop_cam, CAM_FOV)
+	Game.fit_camera(backdrop_cam, CAM_FOV, CAM_SHAPE)
 	backdrop_cam.far = 200.0
 	backdrop.add_child(backdrop_cam)
 	backdrop_cam.position = CAM_POS

@@ -1128,8 +1128,8 @@ func test_square_screens_see_as_much() -> void:
 		for i in 4:
 			await get_tree().process_frame
 		var cam: Camera3D = main.backdrop_cam
-		var at := cam.unproject_position(main.SEAT_POS + Vector3(-0.4, 1.0, 0))
-		check(at.x > view.x * 0.03, "%d x %d: the hero by the fire is on screen" % [sz.x, sz.y], "x %.0f of %.0f" % [at.x, view.x])
+		var at := cam.unproject_position(main.SEAT_POS + Vector3(-1.0, 1.0, 0))   # the back of the cloak
+		check(at.x > view.x * 0.01, "%d x %d: the hero by the fire is on screen" % [sz.x, sz.y], "x %.0f of %.0f" % [at.x, view.x])
 		main.queue_free()
 		await get_tree().process_frame
 	check(near(wide[Vector2i(2048, 1536)], wide[Vector2i(1920, 1080)], 0.01), "a 4:3 screen is as wide as a 16:9 one")

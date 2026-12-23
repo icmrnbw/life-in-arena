@@ -5,11 +5,11 @@ Wähle einen von 18 Helden, jeder mit eigenem Kampfstil: Feuerwände bauen, eine
 
 • 18 Helden mit je 4 Fähigkeiten und freischaltbaren Skins
 • Jede Welle hat eine Besonderheit: blutdürstige Gegner, magische Schilde, Phantome, explodierende Elite
-• Shop zwischen den Wellen: 28 Gegenstände und Rezepte, dazu Training für dauerhafte Werte
+• Laden zwischen den Wellen: 35 Gegenstände und Rezepte, dazu Training für dauerhafte Werte
 • Rüstung und Magieresistenz zählen: pass deine Ausrüstung an
 • Grabe Gänge in Fässerstapel und kämpfe auf engem Raum
 • Abstieg: ein dunkler, verzweigter Kerker mit Fallen, Schreinen, Tresoren und Relikten
-• Seelen, der Altar, Hitzestufen, Heldenmeisterschaft und tägliche Kopfgelder
-• KI-Verbündete, Rivalenduelle, Endlos-, Tagesrun- und Übungsmodus
-• Wetter, das den Kampf verändert: Regen, Nebel, Sturm, Glutregen, Blutmond
+• Seelen, der Altar, Glut-Stufen, Heldenmeisterschaft und tägliche Aufträge
+• KI-Verbündete, Duelle mit Rivalen, dazu die Modi Endlos, Tageslauf und Übung
+• Wetter, das den Kampf verändert: Regen, Nebel, Sturmwind, Glutregen, Blutmond
 • Komplett offline spielbar. Keine Werbung, keine Käufe, kein Konto.

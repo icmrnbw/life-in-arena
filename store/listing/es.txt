@@ -5,11 +5,11 @@ Elige uno de 18 héroes, cada uno con su propio estilo: levanta muros de fuego, 
 
 • 18 héroes, 4 habilidades cada uno y aspectos por desbloquear
 • Cada oleada tiene un giro: enemigos sedientos de sangre, protecciones mágicas, fantasmas, élites que explotan
-• Tienda entre oleadas: 28 objetos y recetas, y entrenamiento para mejoras permanentes
+• Tienda entre oleadas: 35 objetos y recetas, y entrenamiento para mejoras permanentes
 • La armadura y la resistencia mágica importan: adapta tu equipo
 • Abre pasillos en las pilas de barriles para luchar en espacios estrechos
 • Descenso: una mazmorra oscura y ramificada con trampas, santuarios, cámaras y reliquias
-• Almas, el Altar, niveles de Calor, Maestría de héroe y Recompensas diarias
+• Almas, el Altar, niveles de Calor, Maestría de héroe y Encargos diarios
 • Aliados con IA, duelos contra rivales, modos Infinito, Partida diaria y Práctica
 • Clima que cambia la pelea: lluvia, niebla, vendaval, lluvia de brasas, luna de sangre
 • Funciona sin conexión. Sin anuncios, sin compras, sin cuenta.

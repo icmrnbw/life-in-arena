@@ -5,7 +5,7 @@ Pick one of 18 heroes, each with their own way to fight: build walls of fire, co
 
 • 18 heroes, 4 skills each, and skins to unlock
 • Every wave has a twist: bloodthirsty foes, magic wards, phantoms, exploding elites
-• Shop between waves: 28 items and recipes, plus training for permanent stats
+• Shop between waves: 35 items and recipes, plus training for permanent stats
 • Armor and magic resist matter: adapt your build to what is coming
 • Smash into barrel stacks to fight in narrow corridors
 • Delve: a dark, branching dungeon with traps, shrines, vaults and relics

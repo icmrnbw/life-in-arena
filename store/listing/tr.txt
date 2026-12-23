@@ -5,11 +5,11 @@ Her biri kendine özgü dövüşen 18 kahramandan birini seç: ateş duvarları 
 
 • 18 kahraman, her birinde 4 yetenek ve açılacak görünümler
 • Her dalganın bir kuralı var: kana susamış düşmanlar, büyü kalkanları, hayaletler, patlayan seçkinler
-• Dalgalar arasında dükkan: 28 eşya ve tarif, kalıcı özellikler için eğitim
+• Dalgalar arasında dükkân: 35 eşya ve tarif, kalıcı özellikler için eğitim
 • Zırh ve büyü direnci önemli: yapını gelen düşmana göre ayarla
 • Fıçı yığınlarında koridor açıp dar alanda savaş
 • İniş: tuzakları, sunakları, kasaları ve kalıntıları olan karanlık, dallanan bir zindan
-• Ruhlar, Sunak, Sıcaklık seviyeleri, kahraman Ustalığı ve günlük Ödüller
-• Yapay zekâ müttefikleri, rakip düelloları, Sonsuz, Günün Koşusu ve Pratik modları
-• Savaşı değiştiren hava: yağmur, sis, fırtına, kor yağmuru, kanlı ay
+• Ruhlar, Sunak, Sıcaklık seviyeleri, kahraman Ustalığı ve günlük Görevler
+• Yapay zekâ müttefikleri, rakip düelloları, Sonsuz, Günlük Oyun ve Alıştırma modları
+• Savaşı değiştiren hava: yağmur, sis, fırtına, kor yağmuru, kan ayı
 • Tamamen çevrimdışı. Reklam yok, satın alma yok, hesap yok.
