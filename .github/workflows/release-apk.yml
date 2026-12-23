@@ -5,8 +5,9 @@
 #
 # Builds are committed as builds/emberpit-<version>.apk (up to 0.9.1: emberpit-<version>-debug.apk), made by
 # tools/export_android.sh and signed with the permanent key, so a phone can update from one to the next.
-# Each version gets its own release (tag v<version>) with two copies of the APK: the versioned name and emberpit.apk
-# (the fixed name keeps the latest/download link stable). The notes are the version's section in CHANGELOG.md.
+# Each version gets its own release (tag v<version>) with the APK under its versioned name and as emberpit.apk (the fixed
+# name keeps the latest/download link stable). A third copy keeps the fixed name used up to 0.9.1, emberpit-debug.apk, so
+# links that were shared before 1.0.0 go on working. The notes are the version's section in CHANGELOG.md.
 # A release is marked "latest" only when its version is the highest one released so far, so pushing an older branch
 # never hides a newer build. When the pushed branch has an open pull request, a comment with the download link is added.
 name: release-apk
@@ -54,6 +55,8 @@ jobs:
           apk="${{ steps.apk.outputs.apk }}"; ver="${{ steps.apk.outputs.ver }}"; sum="${{ steps.apk.outputs.sum }}"
           tag="v$ver"; branch="${GITHUB_REF_NAME}"
           cp "$apk" emberpit.apk
+          cp "$apk" emberpit-debug.apk
+          old="emberpit-debug.apk#The same file under its old name (for old links)"
 
           # Highest version already released (ignoring this one).
           top=$(gh release list -R "$REPO" --limit 200 --json tagName --jq '.[].tagName' \
@@ -76,12 +79,12 @@ jobs:
               echo "changed=false" >> $GITHUB_OUTPUT
             else
               echo "Release $tag exists with a different APK; replacing it."
-              gh release upload "$tag" "$apk" emberpit.apk -R "$REPO" --clobber
+              gh release upload "$tag" "$apk" emberpit.apk "$old" -R "$REPO" --clobber
               gh release edit "$tag" -R "$REPO" --notes "$notes" --latest=$latest
               echo "changed=true" >> $GITHUB_OUTPUT
             fi
           else
-            gh release create "$tag" "$apk" emberpit.apk -R "$REPO" \
+            gh release create "$tag" "$apk" emberpit.apk "$old" -R "$REPO" \
               --target "$GITHUB_SHA" --title "Emberpit $ver" --notes "$notes" --latest=$latest
             echo "changed=true" >> $GITHUB_OUTPUT
           fi

@@ -4,7 +4,7 @@
 ground, skipped waves, stuck phases, NaN positions, node leaks).
 
   python3 tools/soak.py                 # quick: every scenario, heroes rotated (~10 runs, ~5 min on 4 cores)
-  python3 tools/soak.py --full          # every hero x every scenario (~80 runs)
+  python3 tools/soak.py --full          # every hero x every scenario (~250 runs, ~80 min on 4 cores)
   python3 tools/soak.py --render        # also run some with the GL renderer under xvfb (camp/boss render paths)
   python3 tools/soak.py --heroes riftdancer --scenarios matrons --repeat 5
 

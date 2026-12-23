@@ -8,11 +8,17 @@
 # Without them the build is signed with a throwaway key made for this run. That proves the pipeline works, but Play
 # would tie the app to that key, so never upload a build whose summary says "TEST KEY".
 #
-# The bundle and APK are attached to the run as the "emberpit-release" artifact.
+# The bundle and APK are attached to the run as the "emberpit-release" artifact. A manual run with "draft" on also puts
+# them in a draft release, as plain files behind one click; only people with write access see a draft.
 name: release-aab
 
 on:
   workflow_dispatch:
+    inputs:
+      draft:
+        description: "Also put the files in a draft release (not public)"
+        type: boolean
+        default: false
   push:
     branches: ["**"]
     tags: ["v*"]
@@ -21,6 +27,9 @@ on:
 concurrency:
   group: release-aab-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: write   # for the draft release
 
 env:
   GODOT: "4.6-stable"
@@ -160,3 +169,13 @@ jobs:
           name: emberpit-release
           path: build/out
           if-no-files-found: error
+
+      - name: Put the files in a draft release
+        if: ${{ inputs.draft }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=${{ steps.export.outputs.ver }}
+          gh release create "bundle-$VER" build/out/emberpit-$VER.aab build/out/emberpit-$VER-release.apk --draft \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Emberpit $VER for Google Play" \
+            --notes "Signed with: ${{ steps.key.outputs.kind }}. The .aab is the file for Play Console."

@@ -8,12 +8,12 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: "Full soak (every hero in every scenario, ~40 min)"
+        description: "Full soak (every hero in every scenario, about 90 min)"
         type: boolean
         default: false
 
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.ref }}-${{ inputs.full && 'full' || 'push' }}      # a push must not stop a full soak
   cancel-in-progress: true
 
 env:
@@ -22,7 +22,7 @@ env:
 jobs:
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: ${{ inputs.full && 150 || 75 }}
     steps:
       - uses: actions/checkout@v4
         with:
