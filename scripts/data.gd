@@ -100,7 +100,7 @@ const HEROES := {
 		"name": "Gunsmith", "title": "The Deadshot", "role": "Long range", "tag": "Ammo", "difficulty": 2, "dmg_type": "phys",
 		"playstyle": "Longest reach in the Pit, but eight shots to a magazine. Reload on an empty chamber for incendiary rounds, and keep the pack at mortar range.",
 		"primary": "agi", "str": 23.0, "agi": 25.0, "int": 14.0, "str_g": 2.5, "agi_g": 3.1, "int_g": 1.4,
-		"dmg": 20.0, "range": 10.5, "atk_time": 0.9, "speed": 5.2, "armor": 3.5, "ranged": true,
+		"dmg": 22.0, "range": 10.5, "atk_time": 0.9, "speed": 5.2, "armor": 3.5, "ranged": true,
 		"skills": ["hot_reload", "scattershot", "mortar", "deadeye"],
 		"skill_order": [1, 0, 2, 1, 2, 3, 1, 2, 1, 2, 3, 0, 0, 0, 3],
 		"build": ["fletchers_quiver", "focus_pendant", "vigor_charm", "hawkeye_lens", "runners_boots", "iron_knuckles", "bloodthirst_fang", "hide_vest", "focus_pendant", "wayfarer_treads", "vigor_charm", "bulwark_plate", "stout_belt", "wardens_aegis", "fletchers_quiver", "swift_gloves", "splinter_quiver", "sundering_pick", "armorbreaker"],

@@ -188,7 +188,7 @@ func tick(dt: float) -> void:
 			s["t"] -= dt
 			if s["t"] <= 0.0:
 				run.fx("explosion", {"pos": s["pos"], "radius": rad})
-				var dmg := 80.0 + 55.0 * rank(2) + 1.0 * hero.agi_v
+				var dmg := 100.0 + 70.0 * rank(2) + 1.2 * hero.agi_v
 				for e in run.enemies_in_radius(s["pos"], rad):
 					run.damage(e, dmg, hero, "Mortar", "magic", {"color": FIRE})
 					if e.alive:
