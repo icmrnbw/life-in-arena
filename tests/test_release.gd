@@ -52,6 +52,7 @@ func _main() -> void:
 	await test_stone_opens_over_the_hero()
 	await test_hud_counts_only_real_foes()
 	await test_drawn_ahead()
+	await test_ladder_starts_gentle()
 	_end_section()
 	print("\n==== RESULT: %d passed, %d failed" % [passed, failed])
 	for f in fails:
@@ -1332,3 +1333,25 @@ func test_drawn_ahead() -> void:
 	check(late.is_empty(), "no screen has to draw an icon", "%d late: %s" % [late.size(), str(late.slice(0, 12))])
 	main.queue_free()
 	await get_tree().process_frame
+
+
+## Two equal heroes are a coin toss, and nobody climbs a ladder of eight on coin tosses: on Normal the average player got to
+## the top with 3 heroes of 18, and with five of them never won a single duel. The first rivals are a warm-up now.
+func test_ladder_starts_gentle() -> void:
+	section("the Duel Ladder starts with a warm-up")
+	var hit := {}
+	for tier in ["normal", "hard", "extreme"]:
+		for w in [1, Duel.LADDER_ROUNDS]:
+			var r := Run.new()
+			r.setup("vanguard", w, Modes.config("duels", tier))
+			get_tree().root.add_child(r)
+			r.weather.pin("clear")
+			await get_tree().process_frame
+			r.duel.accept()
+			r.hero.invuln_t = 0.0
+			hit[tier + str(w)] = r.damage(r.hero, 10.0, r.rival, "test", "pure")
+			check(r.brains[r.rival].casual == (tier == "normal"), "%s, rival %d: %s" % [tier, w, "plays like an average person" if tier == "normal" else "plays well"])
+			free_run(r)
+			await get_tree().process_frame
+		check(hit[tier + "1"] < hit[tier + "8"] * 0.9, tier + ": the last rival hits harder than the first", str(hit))
+	check(hit["normal1"] < hit["hard1"] and hit["hard1"] < hit["extreme1"] and hit["normal8"] < hit["hard8"] and hit["hard8"] < hit["extreme8"], "a harder tier, harder rivals", str(hit))

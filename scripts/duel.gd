@@ -13,6 +13,9 @@ const WIN_STATS := 2.0
 const DMG_MULT := 0.6
 ## Rival heroes: kits that only use the shared damage and projectile paths (no summons, walls, traps or gold costs).
 const POOL := ["sanguine", "twinhide", "gunsmith", "sunspeaker", "duelist", "vanguard", "skyspear", "frostweaver", "stormcaller", "chronomancer"]
+## How hard the rival hits, from the first one to the last. Two equal heroes are a coin toss, and nobody climbs a ladder of
+## eight on coin tosses, so the first rivals are a warm-up.
+const RIVAL_DMG := {"normal": [0.5, 0.85], "hard": [0.75, 1.0], "extreme": [0.95, 1.25]}
 ## The rival's gear, as a share of what the player's items cost.
 const GEAR := {"normal": 0.7, "hard": 0.95, "extreme": 1.15}
 const P_SPOT := Vector3(0, 0, 5)   # clear of the Pit's south pillar at (0, 10)
@@ -41,6 +44,19 @@ func ladder() -> bool:
 ## Ladder level of round w: 2, 4, 7, 9, 12, 14, 17, 19.
 static func round_level(w: int) -> int:
 	return clampi(int(2.0 + (w - 1) * 2.5), 1, 20)
+
+
+## How far up the ladder (or through the run's challengers) this duel is: 0 = the first one, 1 = the last.
+func climb() -> float:
+	var last := float(LADDER_ROUNDS) if ladder() else OFFER_WAVES[-1] / 4.0
+	return clampf(((run.wave if ladder() else run.wave / 4.0) - 1.0) / (last - 1.0), 0.0, 1.0)
+
+
+func dmg_mult(src: Unit) -> float:
+	if src == null or src != run.rival:
+		return DMG_MULT
+	var by: Array = RIVAL_DMG.get(run.tier, RIVAL_DMG["hard"])
+	return DMG_MULT * lerpf(by[0], by[1], climb())
 
 
 ## Camp: a challenger arrives on duel waves (--duel=<hero> offers one every wave, for tests).

@@ -1019,7 +1019,7 @@ func damage(t: Unit, amount: float, src: Unit, tag: String, dtype := "phys", opt
 				fx("damage_number", {"pos": t.pos + Vector3(0, 2.0, 0), "text": "Miss", "color": DB.WAVE_RULES["evasive"]["color"]})
 			return 0.0
 	if duel.active:
-		a *= Duel.DMG_MULT
+		a *= duel.dmg_mult(src)
 	var tm := type_mult(t, dtype, src)
 	if t.team == 1 and not t.is_boss and src != null and src.team == 0:
 		if wave_rule == "spellward" and dtype == "magic" and not opts.get("attack", false):

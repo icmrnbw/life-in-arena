@@ -10,6 +10,7 @@ The first full version.
 - The weakest heroes were strengthened: Hivemother, Stoneshaper, Gunsmith and Sunspeaker can win on Hard.
 - Normal starts gentle and grows into the last waves. Delve gets meaner with every depth: bigger packs, and bosses that
   match the depth they guard.
+- Duel Ladder: the first rivals are a warm-up, and on Normal they no longer play like machines.
 - The end screen says who dealt the last blow.
 
 **Fixed**

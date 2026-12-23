@@ -3,7 +3,7 @@ extends Node
 ## --autoplay=passive: a careless player for difficulty calibration: shops the recommended build and taps skills
 ## whenever they're ready, but just walks at the nearest enemy (no dodging, kiting, healing or potions).
 ## --autoplay=casual: an average player: the same plans as the smart bot, but slow to react, late to dodge, forgetful
-## with skills and unaware of the barrel corridors. Normal is tuned for this one.
+## with skills and unaware of the barrel corridors. Normal is tuned for this one, and Normal's duel rivals play like it.
 ## The same brain plays the AI heroes: role "ally" (a companion: fights, no shop or barrel digging) and "rival"
 ## (the duel opponent; it runs inside Run.as_unit(), so `run.enemies` is the player's side).
 
@@ -41,7 +41,7 @@ func setup(r: Run, h: Hero = null, as_role := "player") -> void:
 	me = h if h != null else r.hero
 	role = as_role
 	passive = role == "player" and Game.autoplay_mode == "passive"
-	casual = role == "player" and Game.autoplay_mode == "casual"
+	casual = run.tier == "normal" if role == "rival" else role == "player" and Game.autoplay_mode == "casual"
 	use_pens = role == "player" and not casual and Game.arg("pens", "1") != "0"
 	noshop = int(Game.arg("noshop", "0"))
 	orbit_sign = 1.0 if randf() < 0.5 else -1.0
