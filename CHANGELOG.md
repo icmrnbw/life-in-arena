@@ -4,6 +4,11 @@
 
 The first full version.
 
+**Look and sound**
+- A drawn logo and a heading font of its own, and text lines at their proper height in all 16 languages.
+- 120 new sounds, made for phone speakers. You hear which side a blow comes from, and the camp and the depths have their
+  own ambience.
+
 **Fairer and deeper**
 - Every hero's recommended build now ends in six finished items. Two new items, the Runewood Staff and the Soulthirst
   Chalice, make skills stronger, so casters have something to save up for.
