@@ -26,6 +26,7 @@ func _main() -> void:
 	await test_meter_shows_its_own_color()
 	await test_dungeon_walls_are_solid()
 	await test_nobody_leaves_a_sealed_vault()
+	await test_walls_push_out_never_in()
 	await test_shove_looks_for_something_hard()
 	await test_stunned_bodies_still_fly()
 	await test_backstab_kill_readies_shadowstep()
@@ -42,6 +43,10 @@ func _main() -> void:
 	await test_brood_grows_with_rank()
 	await test_crowd_separation()
 	await test_barrel_lookups()
+	await test_nobody_sticks_in_the_barrels()
+	await test_foes_walk_round_a_fallen_pillar()
+	await test_foes_come_from_anywhere()
+	await test_nobody_is_walled_in()
 	await test_poses_reach_the_skeleton()
 	await test_square_screens_see_as_much()
 	await test_normal_grows_into_the_waves()
@@ -613,6 +618,60 @@ func test_nobody_leaves_a_sealed_vault() -> void:
 	await free_run(r)
 
 
+# --- A body pressed exactly against the rock was pulled up to 80 cm into it, out of reach of every bolt; one pressed a
+# --- little deeper hopped to the middle of the nearest cell; a sleeping captain could stand in the wall from the start ---
+func test_walls_push_out_never_in() -> void:
+	section("the dungeon's walls push bodies out, never in")
+	var r := make_delve("ashwarden", 18, 15)
+	await get_tree().process_frame
+	start_wave(r)
+	var dv: Delve = r.delve
+	var u := Unit.new()
+	var tried := 0
+	var sunk := 0
+	var worst := 0.0        # how far a body standing on the floor was moved, beyond its own radius
+	var hop := 0.0          # ... and one pressed 10 cm into the rock
+	var example := ""
+	for j in range(1, Delve.H - 1):
+		for i in range(1, Delve.W - 1):
+			var c := Vector2i(i, j)
+			if dv.is_solid(c) or not dv.solid_at(Delve.cell_pos(c), 1.5):
+				continue
+			for rad: float in [0.38, 0.5, 0.75]:
+				u.radius = rad
+				for o: Vector2 in [Vector2(-1, 0), Vector2(-1, -1), Vector2(-0.9995, 0.3), Vector2(0.9995, 0.3), Vector2(0.3, -1), Vector2(0.3, 0.9995),
+						Vector2(0.9995, 0.9995), Vector2(-0.7, 0.8), Vector2(0.9, -0.95)]:
+					var p := Delve.cell_pos(c) + Vector3(o.x, 0, o.y)
+					var q := dv.resolve(u, p)
+					tried += 1
+					if not dv.walkable(q) or dv.solid_at(q, rad * 0.9) and not dv.solid_at(Delve.cell_pos(c), rad):
+						sunk += 1
+						example = "radius %.2f at %s -> %s" % [rad, p, q]
+					worst = maxf(worst, q.distance_to(p) - rad)
+				for d: Vector2i in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+					if dv.is_solid(c + d):
+						var p := Delve.cell_pos(c) + Vector3(d.x, 0, d.y) * 1.1
+						hop = maxf(hop, dv.resolve(u, p).distance_to(p) - rad)
+	check(tried > 5000 and sunk == 0, "nobody ends up in the rock (%d spots)" % tried, "%d do, %s" % [sunk, example])
+	check(worst < 0.4, "the push is as long as the overlap", "%.2f m longer than the radius" % worst)
+	check(hop < 0.2, "a body pressed into the rock comes out where it went in", "%.2f m longer than the radius" % hop)
+	await free_run(r)
+	var deep := 0
+	var foes := 0
+	for s in [3, 15, 27]:
+		for w in [4, 10, 18]:
+			var rr := make_delve("ashwarden", w, s)
+			await get_tree().process_frame
+			start_wave(rr)
+			for e in rr.enemies:
+				foes += 1
+				if rr.delve.solid_at(e.pos, e.radius * 0.9):
+					deep += 1
+					example = "%s%s at %s on depth %d of seed %d" % [e.kind, " captain" if e.captain else "", e.pos, w / 2, s]
+			await free_run(rr)
+	check(foes > 200 and deep == 0, "no foe sleeps with its body in a wall (%d foes)" % foes, "%d do, %s" % [deep, example])
+
+
 # --- Tapping Rock Shove pushed the nearest foe straight away even with a pillar one step to the side ---
 func test_shove_looks_for_something_hard() -> void:
 	section("a tapped Rock Shove aims the foe at something hard")
@@ -1000,6 +1059,200 @@ func test_crowd_separation() -> void:
 	check(worst < 0.001, "same result as comparing everyone with everyone", "off by %.3f m" % worst)
 	free_run(r)
 	await get_tree().process_frame
+
+
+# --- One foe in five ran on the spot before the rubble of a toppled pillar and never reached a hero standing behind it ---
+func test_foes_walk_round_a_fallen_pillar() -> void:
+	section("foes walk round a fallen pillar")
+	for s in [8, 12, 15, 17, 38, 47]:      # which pillar falls, and which way
+		var r := make_run("vanguard", 5)
+		await get_tree().process_frame
+		start_wave(r)
+		kill_all(r)
+		r.phase = "wave"
+		r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])
+		var i: int = s % r.arena.pillars.size()
+		var fall := Vector3(cos(s * 2.4), 0, sin(s * 2.4))
+		var over: Vector3 = r.arena.pillars[i]["pos"] + fall * 4.5
+		var across := Vector3(-fall.z, 0, fall.x) * 2.5
+		var open := r.barrels.clear_line(over - across, over + across, 0.5)
+		r.arena.topple(i, fall, null)
+		check(not r.barrels.clear_line(over - across, over + across, 0.5), "pillar %d, fall %d: the rubble closes the straight way" % [i, s])
+		for k in 60:
+			r._step(1.0 / 30.0)
+		var pl: Dictionary = r.arena.pillars[i]
+		var mid: Vector3 = (pl["a"] + pl["b"]) * 0.5
+		var along: Vector3 = (pl["b"] - pl["a"]).normalized()
+		var side := Vector3(-along.z, 0, along.x)
+		var close: Vector3 = r.resolve_pos(r.hero, mid - side * 0.5, Vector3.ZERO)       # right up against the rubble
+		r.hero.pos = close
+		check(r.barrels.waypoint(r.hero, mid + side * 4.0).distance_to(mid + side * 4.0) > 1.0, "a path starts right at the rubble too", str(close - mid))
+		r.hero.pos = r.resolve_pos(r.hero, mid + side * (2.0 if s % 2 == 0 else 3.2), Vector3.ZERO)
+		var foes := []
+		for k in 10:
+			foes.append(r.spawn_enemy("gnawer" if k < 8 else "shieldbearer", r.resolve_pos(r.hero, mid - side * 3.5 + along * (k * 0.6 - 2.7), Vector3.ZERO), 5))
+			foes[-1].max_hp = 1e9
+			foes[-1].hp = 1e9
+		var came := {}
+		var t := 0.0
+		while t < 25.0 and came.size() < 10:      # Shieldbearers are slow
+			r.hero.hp = r.hero.max_hp
+			r.hero.stun_t = 1.0
+			r._step(1.0 / 30.0)
+			t += 1.0 / 30.0
+			for e in foes:
+				if e.edge_dist(r.hero) < 2.5:
+					came[e] = true
+		check(came.size() == 10, "all ten reach the hero behind it", "%d did in %.0f s" % [came.size(), t])
+		r.barrels.reset()
+		r.arena.reset()
+		check(r.barrels.clear_line(over - across, over + across, 0.5) == open, "and the way is as before once the pillar stands again")
+		await free_run(r)
+
+
+# --- Near rubble the path and the swerve round obstacles pulled a foe in opposite directions, and it ran on the spot;
+# a boss wedged itself in between rubble and the rim, where it could be shot at leisure ---
+func test_foes_come_from_anywhere() -> void:
+	section("with pillars down, a foe comes from anywhere")
+	# map, [pillar, angle of its fall] each, where the hero stands, the foe, where it starts, how often the rim has fallen
+	var cases := [
+		["hollow", [[3, 4.91], [0, 4.49], [2, 3.09]], Vector3(12.1, 0, -5.4), "hexcaster", Vector3(-20.0, 0, -2.2)],
+		["hollow", [[2, 4.02], [3, 5.72]], Vector3(18.7, 0, -8.9), "shieldbearer", Vector3(8.1, 0, -0.5)],
+		["pit", [[0, 5.54], [1, 2.24]], Vector3(16.8, 0, 5.1), "gnawer", Vector3(-3.1, 0, -11.7)],
+		["pit", [[1, 2.09], [0, 3.52]], Vector3(-13.9, 0, 2.4), "drummer", Vector3(-6.4, 0, -15.9)],
+		["pit", [[1, 1.48], [2, 3.57], [0, 0.79]], Vector3(-18.0, 0, 5.4), "drummer", Vector3(9.5, 0, -16.0)],
+		["pit", [[0, 3.29], [1, 2.61], [2, 5.43]], Vector3(-4.0, 0, 19.1), "gnawer", Vector3(-14.3, 0, -8.1)],
+		["pit", [[0, 4.28], [1, 4.32]], Vector3(0.4, 0, -3.3), "drummer", Vector3(10.3, 0, -11.7)],
+		["pit", [[2, 0.4]], Vector3(13.9, 0, -13.8), "hexcaster", Vector3(1.3, 0, 20.1)],
+		["pit", [[0, 1.51], [1, 2.1]], Vector3(-19.2, 0, -1.2), "gnawer", Vector3(-0.1, 0, -8.5)],
+		["pit", [[2, 3.05], [0, 2.18], [1, 2.87]], Vector3(-2.8, 0, 18.6), "gnawer", Vector3(-1.4, 0, 7.2)],
+		["pit", [[2, 4.28]], Vector3(-3.0, 0, 10.4), "gnawer", Vector3(15.1, 0, -6.5)],
+		["pit", [[1, 5.73]], Vector3(15.0, 0, 5.1), "pit_brute", Vector3(12.8, 0, -15.9)],
+		["pit", [[0, 4.01]], Vector3(0.9, 0, -10.4), "pit_brute", Vector3(-12.7, 0, -6.9)],
+		["hollow", [[1, 0.05], [2, 4.63], [3, 0.5]], Vector3(-12.3, 0, -13.0), "pit_brute", Vector3(-1.3, 0, -20.4)],
+		["hollow", [[0, 2.72], [4, 1.41], [3, 1.28]], Vector3(-17.2, 0, -7.2), "warden", Vector3(7.3, 0, -10.1)],
+		["pit", [[1, 4.26]], Vector3(5.9, 0, 4.9), "shieldbearer", Vector3(9.2, 0, -9.9), 2],
+		["pit", [[1, 4.28]], Vector3(-4.6, 0, 10.4), "ironhulk", Vector3(8.9, 0, -10.8), 2],
+		["pit", [], Vector3(-11.2, 0, -7.8), "ironhulk", Vector3(12.0, 0, 2.3), 2],
+	]
+	for i in cases.size():
+		var c: Array = cases[i]
+		var r := Run.new()
+		r.setup("vanguard", 5, Modes.config("classic", "normal", {"map": c[0]}))
+		get_tree().root.add_child(r)
+		r.weather.pin("clear")
+		await get_tree().process_frame
+		start_wave(r)
+		kill_all(r)
+		r.phase = "wave"
+		r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])
+		for f in c[1]:
+			r.arena.topple(f[0], Vector3(cos(f[1]), 0, sin(f[1])), null)
+		for k in 60:
+			r._step(1.0 / 30.0)
+		for k in (c[5] if c.size() > 5 else 0):
+			r.arena.warn_r = DB.RIM_STEPS[k]
+			r.arena._fall()
+		r.hero.pos = r.resolve_pos(r.hero, c[2], Vector3.ZERO)
+		var at: Vector3 = r.hero.pos
+		var e := r.spawn_enemy(c[3], c[4], 5)
+		e.max_hp = 1e9
+		e.hp = 1e9
+		var t := 0.0
+		var near_by := func() -> bool: return e.edge_dist(r.hero) < (8.0 if e.support else maxf(e.atk_range + 1.0, 2.5))
+		while t < 25.0 and not near_by.call():
+			r.hero.hp = r.hero.max_hp
+			r.hero.stun_t = 1.0
+			r.hero.pos = at
+			r._step(1.0 / 30.0)
+			t += 1.0 / 30.0
+		check(near_by.call(), "%d: a %s gets to the hero" % [i, c[3]], "stuck at %s" % e.pos)
+		await free_run(r)
+	Maps.use("pit")
+
+
+# --- With the rim down to its last step, a stump and its rubble closed off a corner, and a boss in it stayed there ---
+func test_nobody_is_walled_in() -> void:
+	section("nobody stays walled in behind a stump")
+	var r := make_run("vanguard", 20)
+	await get_tree().process_frame
+	start_wave(r)
+	kill_all(r)
+	r.phase = "wave"
+	r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])
+	r.arena.topple(1, Vector3(cos(1.49), 0, sin(1.49)), null)
+	for k in 60:
+		r._step(1.0 / 30.0)
+	var corner := Vector3(12.4, 0, -2.7)
+	r.hero.pos = Vector3(-3, 0, 2)
+	var e := r.spawn_enemy("pit_brute", corner, 20)
+	var free := r.spawn_enemy("shieldbearer", Vector3(-8, 0, 3), 20)
+	for step in DB.RIM_STEPS:
+		r.arena.warn_r = step
+		r.arena._fall()
+	check(r.arena._walled_in(corner, e.radius), "the corner has no way out")
+	check(e.alive and not r.arena._walled_in(e.pos, e.radius), "the boss in it climbed out", "at %s" % e.pos)
+	check(free.pos.distance_to(Vector3(-8, 0, 3)) < 0.1, "the other one stays put", "at %s" % free.pos)
+	await free_run(r)
+
+
+# --- A crowd pressed its front row through the barrels; a foe among them was held from all sides for ten seconds and more ---
+func test_nobody_sticks_in_the_barrels() -> void:
+	section("nobody is squeezed into a barrel stack, and a foe that lands in one gets out")
+	seed(5)
+	var r := make_run("vanguard", 14)
+	await get_tree().process_frame
+	start_wave(r)
+	kill_all(r)
+	r.phase = "wave"
+	r.spawn_queue.assign([{"t": 999.0, "kind": "gnawer", "gate": Vector3.ZERO}])
+	var f := r.barrels
+	var st: Dictionary = f.stacks[0]
+	var lane: Array = st["lane"]
+	var among := func(u: Unit) -> bool:     # even the gap between four barrels is narrower than a gnawer
+		return f.barrel_at(BarrelField.cell_of(u.pos)) != null
+	# the hero at the end of a dug corridor, forty foes before the stack
+	for i in 4:
+		f.smash(f.barrel_at(lane[i]))
+	r.hero.pos = BarrelField.cell_pos(lane[3])
+	var out := Vector3(-float(st["sx"]), 0, 0)
+	for i in 40:
+		r.spawn_enemy(["gnawer", "gnawer", "gnawer", "veilwraith"][i % 4], st["front"] + out * (0.6 + 0.7 * (i / 8)) + Vector3(0, 0, 0.7 * (i % 8 - 4)), 14)
+	var crowd := r.enemies.size()
+	var pressed := {}
+	for k in 480:
+		r.hero.hp = r.hero.max_hp
+		r._step(1.0 / 60.0)
+		for e in r.enemies:
+			if e.alive and among.call(e):
+				pressed[e] = pressed.get(e, 0) + 1
+	var longest: int = 0 if pressed.is_empty() else pressed.values().max()
+	check(crowd == 40 and pressed.is_empty(), "a crowd of forty stays out of the stack", "%d of %d went in, one for %d steps" % [pressed.size(), crowd, longest])
+	# thrown foes stop at the barrels
+	kill_all(r)
+	r.phase = "wave"
+	f.reset()
+	r.hero.pos = Vector3(0, 0, 5)
+	var thrown := r.spawn_enemy("gnawer", st["front"] + out, 14)
+	thrown.stun_t = 5.0
+	thrown.knock = -out * 25.0
+	var went_in := false
+	for k in 60:
+		r._step(1.0 / 60.0)
+		went_in = went_in or among.call(thrown)
+	check(not went_in and thrown.pos.distance_to(st["front"]) < 1.5, "a thrown foe stops at the barrels", str(thrown.pos))
+	# whoever lands in the middle of a stack (a burrower coming up, a pull) isn't held there
+	for row in [0, 2]:
+		var e := r.spawn_enemy("gnawer", BarrelField.cell_pos(lane[row]) + Vector3(0.3, 0, 0.35), 14)
+		e.max_hp = 1e6
+		e.hp = 1e6
+		var t := 0.0
+		while t < 12.0 and among.call(e):
+			r.hero.hp = r.hero.max_hp
+			r._step(1.0 / 60.0)
+			t += 1.0 / 60.0
+		check(t < 3.0, "a foe %d rows deep gets out" % (row + 1), "%.1f s" % t)
+	await free_run(r)
 
 
 ## Foes ask the barrel field "am I touching a barrel" and "is the way clear" every step, so both have shortcuts.
