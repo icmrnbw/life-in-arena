@@ -19,6 +19,12 @@ const WIDE_PAD := 0.15         # they bump barrels as if this much wider
 const NARROW_COST := 30.0      # path cost of a barrel cell: breaking one is worth a long walk round
 const WIDE_COST := 4.0         # wide foes smash through rather than squeeze
 const DIG_DEPTH := 4           # barrels the bot digs into a stack
+const EASE_OUT := 4.0          # m/s: how fast a body that landed among the barrels slides out
+const PAD := 0.3               # paths keep this far off pillars and the rubble of fallen ones
+const PAD_WIDE := 0.9
+const PAD_BOSS := 1.9
+const PAD_RIM := 0.2           # and this much farther off the rim
+const PATHS_PER_STEP := 6      # when a barrel breaks every foe wants a new path: they take turns
 
 var run: Run
 ## Stack: {sx, sz, t, cells: Array[Vector2i], lane: Array[Vector2i] (a row from the face to the wall),
@@ -35,7 +41,13 @@ var _grid: Array = []     # N * N: Barrel or null
 var _near := PackedInt32Array()   # N * N: intact barrels at most two cells away; 0 = nothing to bump into here
 var _astar: AStarGrid2D   # regular foes, the hero side
 var _astar_w: AStarGrid2D # wide foes
+var _astar_b: AStarGrid2D # bosses, once there is rubble: barrels don't stop them
 var _paths := {}          # unit instance id -> {cells, i, t, ver, goal}
+var _rubble: Array = []   # [a, b] per pillar lying across the floor
+var _closed: Array = []   # [path grid, cell]: closed by rubble or by a fallen rim
+var _tight := false       # there is rubble or the rim has fallen: a swerve round a pillar can end nowhere
+var _asked_t := -1.0      # the step in which ...
+var _asked := 0           # ... so many foes have asked for a new path
 var _bump := {}           # unit instance id -> [Barrel, run_time]: last barrel a foe walked into
 var _mm: MultiMesh
 var _kmm: MultiMesh
@@ -76,8 +88,9 @@ func setup(r: Run) -> void:
 		var z := Vector2(minf(st["sz"] * st["t"], st["sz"] * 22.0), maxf(st["sz"] * st["t"], st["sz"] * 22.0))
 		_boxes.append([Vector2(x.x, z.x) - Vector2(1.2, 1.2), Vector2(x.y, z.y) + Vector2(1.2, 1.2)])
 		_strip = minf(_strip, st["t"] - 1.2)
-	_astar = _make_astar()
-	_astar_w = _make_astar()
+	_astar = _make_astar(PAD)
+	_astar_w = _make_astar(PAD_WIDE)
+	_astar_b = _make_astar(PAD_BOSS)
 	_build_visuals()
 	reset()
 
@@ -116,7 +129,7 @@ func _make_lane(st: Dictionary) -> void:
 	st["front"] = cell_pos(lane[0] - step)
 
 
-func _make_astar() -> AStarGrid2D:
+func _make_astar(pad: float) -> AStarGrid2D:
 	var a := AStarGrid2D.new()
 	a.region = Rect2i(0, 0, N, N)
 	a.cell_size = Vector2(DB.BARREL_GRID, DB.BARREL_GRID)
@@ -126,9 +139,9 @@ func _make_astar() -> AStarGrid2D:
 		for i in N:
 			var c := Vector2i(i, j)
 			var p := cell_pos(c)
-			var solid := Vector2(p.x, p.z).length() > DB.ARENA_R - 0.5 and _grid[_idx(c)] == null
+			var solid := Vector2(p.x, p.z).length() > DB.ARENA_R - pad - PAD_RIM and _grid[_idx(c)] == null
 			for pl in Maps.pillars():
-				if _flat(p - pl).length() < DB.PILLAR_R + 0.25:
+				if _flat(p - pl).length() < DB.PILLAR_R + pad:
 					solid = true
 			if solid:
 				a.set_point_solid(c, true)
@@ -147,6 +160,46 @@ func reset() -> void:
 	_paths.clear()
 	_bump.clear()
 	_dirty = true
+
+
+## A pillar fell, the rim crumbled, or the arena is whole again: paths keep to the floor that's left.
+func ground_changed() -> void:
+	for x in _closed:
+		x[0].set_point_solid(x[1], false)
+	_closed.clear()
+	_rubble.clear()
+	for pl in run.arena.pillars:
+		if not pl["up"]:
+			_rubble.append([pl["a"], pl["b"]])
+	_tight = not _rubble.is_empty() or run.arena.radius < DB.ARENA_R
+	for g in [[_astar, PAD], [_astar_w, PAD_WIDE], [_astar_b, PAD_BOSS]]:
+		for w in _rubble:
+			var d: float = DB.RUBBLE_W + g[1]
+			var lo := cell_of(Vector3(minf(w[0].x, w[1].x) - d, 0, minf(w[0].z, w[1].z) - d))
+			var hi := cell_of(Vector3(maxf(w[0].x, w[1].x) + d, 0, maxf(w[0].z, w[1].z) + d))
+			for j in range(lo.y, hi.y + 1):
+				for i in range(lo.x, hi.x + 1):
+					var p := cell_pos(Vector2i(i, j))
+					if _flat(p - Run.seg_closest(p, w[0], w[1])).length() < d:
+						_close(g[0], Vector2i(i, j))
+		if run.arena.radius < DB.ARENA_R:
+			for i in N * N:
+				if cell_pos(_cell2(i)).length() > run.arena.radius - g[1] - PAD_RIM:
+					_close(g[0], _cell2(i))
+	ver += 1
+
+
+func _close(a: AStarGrid2D, c: Vector2i) -> void:
+	if _in_grid(c) and not a.is_point_solid(c):
+		a.set_point_solid(c, true)
+		_closed.append([a, c])
+
+
+## The path grid for a body of this size.
+func _grid_of(u: Unit) -> AStarGrid2D:
+	if u.is_boss and u.team == 1:
+		return _astar_b
+	return _astar_w if u.radius > WIDE_R else _astar
 
 
 ## Keeps _near in step after `b` broke or came back.
@@ -222,11 +275,22 @@ func intact(si: int) -> int:
 
 # ---------------------------------------------------------------- queries
 ## True when a unit of radius r can walk straight from a to b without bumping an intact barrel
-## (barrels right at b don't count: that's where it's going).
-func clear_line(a: Vector3, b: Vector3, r: float) -> bool:
+## (barrels right at b don't count: that's where it's going) or the rubble of a fallen pillar. With `pillars` the
+## pillars themselves count too; without `barrels` only what stops a boss.
+func clear_line(a: Vector3, b: Vector3, r: float, pillars := false, barrels := true) -> bool:
 	var ab := _flat(b - a)
 	var len := ab.length()
 	if len < 0.01:
+		return true
+	for w in _rubble:
+		var gap := Geometry2D.get_closest_points_between_segments(Vector2(a.x, a.z), Vector2(b.x, b.z), Vector2(w[0].x, w[0].z), Vector2(w[1].x, w[1].z))
+		if gap[0].distance_to(gap[1]) < DB.RUBBLE_W + r - 0.05:
+			return false
+	if pillars:
+		for pl: Vector3 in Maps.pillars():
+			if _flat(Run.seg_closest(pl, a, b) - pl).length() < DB.PILLAR_R + r - 0.05:
+				return false
+	if not barrels:
 		return true
 	var reach := r + DB.BARREL_R - 0.02
 	# only sample where the segment crosses a stack's box (or passes a loose keg). The stacks fill the corners:
@@ -285,32 +349,96 @@ static func _clip(o: Vector2, d: Vector2, lo: Vector2, hi: Vector2) -> Vector2:
 
 
 ## Where a unit at u.pos should walk next to reach `goal`: straight there when nothing is in the way, else along the
-## barrel grid (through dug corridors, or up to the barrel it has to break).
+## barrel grid (through dug corridors, or up to the barrel it has to break). A pillar alone is no reason for a path:
+## Run.steer_dir swerves round it.
 func waypoint(u: Unit, goal: Vector3) -> Vector3:
-	if u.is_boss and u.team == 1:
-		return goal   # bosses crash straight through (see _push)
+	var boss := u.is_boss and u.team == 1
+	if boss and not _tight:
+		return goal   # barrels don't stop it (see _push)
 	var id := u.get_instance_id()
-	if clear_line(u.pos, goal, u.radius):
+	if clear_line(u.pos, goal, u.radius, _tight, not boss):
 		_paths.erase(id)
 		return goal
 	var gc := cell_of(goal)
 	var pd: Dictionary = _paths.get(id, {})
-	if pd.is_empty() or pd["ver"] != ver or pd["goal"] != gc or run.run_time - float(pd["t"]) > 0.6:
-		var a := _astar_w if u.radius > WIDE_R else _astar
-		var from := cell_of(u.pos)
-		if not _in_grid(from) or not _in_grid(gc):
+	var age := INF if pd.is_empty() else run.run_time - float(pd["t"])
+	var fresh: bool = not pd.is_empty() and pd["ver"] == ver and pd["goal"] == gc
+	if fresh and age > 0.6:
+		# still on its way: it keeps to it. Between two ways of the same length it would turn back and forth
+		var i0: int = pd["i"]
+		fresh = i0 < pd["cells"].size() and clear_line(u.pos, cell_pos(pd["cells"][i0]), u.radius, true, not boss)
+		if fresh:
+			pd["i"] = _in_sight(u, pd["cells"], i0)
+			pd["t"] = run.run_time
+	if not fresh and u.team == 1 and (pd.is_empty() or age < 1.0):
+		if _asked_t != run.run_time:
+			_asked_t = run.run_time
+			_asked = 0
+		_asked += 1
+		if _asked > PATHS_PER_STEP:       # not its turn: straight on, or along the path it has
+			if pd.is_empty():
+				return goal
+			fresh = true
+	if not fresh:
+		var a := _grid_of(u)
+		var own := cell_of(u.pos)
+		if not _in_grid(own) or not _in_grid(gc):
 			return goal
+		var from := _way_out(a, own, u.pos)
 		var cells := a.get_id_path(from, gc, true)
-		pd = {"cells": cells, "i": 1, "t": run.run_time, "ver": ver, "goal": gc}
+		var reach := 0.45
+		if _tight and _short(cells, gc) > 3:
+			# no way with room to spare: squeeze through the narrowest gap a small foe would take
+			_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ALWAYS
+			from = _way_out(_astar, own, u.pos)
+			var squeeze := _astar.get_id_path(from, gc, true)
+			_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_NEVER
+			if _short(squeeze, gc) < _short(cells, gc):
+				cells = squeeze
+				reach += maxf(0.0, u.radius - PAD)
+		pd = {"cells": cells, "i": _in_sight(u, cells, 1 if cells.is_empty() or cells[0] == own else 0), "reach": reach,
+			"t": run.run_time, "ver": ver, "goal": gc}
 		_paths[id] = pd
 	var cells: Array[Vector2i] = pd["cells"]
 	if cells.size() < 2:
 		return goal
 	var i: int = pd["i"]
-	while i < cells.size() - 1 and _flat(cell_pos(cells[i]) - u.pos).length() < 0.45:
+	while i < cells.size() - 1 and _flat(cell_pos(cells[i]) - u.pos).length() < float(pd["reach"]):
 		i += 1
 	pd["i"] = i
 	return goal if i >= cells.size() - 1 else cell_pos(cells[i])
+
+
+## How many cells short of the goal a path ends.
+static func _short(cells: Array[Vector2i], gc: Vector2i) -> int:
+	return 999 if cells.is_empty() else maxi(absi(cells[-1].x - gc.x), absi(cells[-1].y - gc.y))
+
+
+## How far along a path, from its cell i on, a unit can walk straight. Following every cell would look like walking on
+## a chessboard.
+func _in_sight(u: Unit, cells: Array[Vector2i], i: int) -> int:
+	for ahead in [10, 5, 2]:
+		if i + ahead < cells.size() and clear_line(u.pos, cell_pos(cells[i + ahead]), u.radius, true, not (u.is_boss and u.team == 1)):
+			return i + ahead
+	return i
+
+
+## Where a path from p, in cell c, starts. Close to a pillar or to rubble the cell itself is closed, and a path can't
+## start there: then it's the nearest cell that isn't.
+func _way_out(a: AStarGrid2D, c: Vector2i, p: Vector3) -> Vector2i:
+	if not a.is_point_solid(c):
+		return c
+	var best := c
+	var bd := 1e9
+	for dj in range(-3, 4):
+		for di in range(-3, 4):
+			var cc := c + Vector2i(di, dj)
+			if _in_grid(cc) and not a.is_point_solid(cc) and barrel_at(cc) == null:
+				var d := cell_pos(cc).distance_squared_to(p)
+				if d < bd:
+					bd = d
+					best = cc
+	return best
 
 
 ## Static collision against intact barrels. Bosses smash whatever they walk into.
@@ -328,6 +456,37 @@ func resolve(u: Unit, p: Vector3) -> Vector3:
 			if b != null:
 				p = _push(u, p, b, ur)
 	return p
+
+
+## A body of radius r at p overlaps the barrel whose cell it is in: it is in among them, not beside them.
+func among(p: Vector3, r: float) -> bool:
+	var b := barrel_at(cell_of(p))
+	return b != null and _flat(b.pos - p).length() < r + DB.BARREL_R - 0.01
+
+
+## Whoever landed among the barrels (a burrower coming up, a leap that ended there) slides out to the nearest free
+## spot. The barrels round it used to push it back and forth, and it stuck there until somebody broke them.
+func ease_out(u: Unit, dt: float) -> void:
+	if not u.collides or (u.is_boss and u.team == 1) or not among(u.pos, u.radius):
+		return
+	var c := cell_of(u.pos)
+	var lim := run.arena_r() - u.radius - 0.3
+	for ring in range(1, 10):
+		var best := Vector3.INF
+		var bd := 1e9
+		for dj in range(-ring, ring + 1):
+			for di in range(-ring, ring + 1):
+				var cc := c + Vector2i(di, dj)
+				if maxi(absi(di), absi(dj)) != ring or not _in_grid(cc) or barrel_at(cc) != null or _astar.is_point_solid(cc):
+					continue
+				var q := cell_pos(cc)
+				var d := q.distance_squared_to(u.pos)
+				if d < bd and q.length() < lim:
+					bd = d
+					best = q
+		if bd < 1e9:
+			u.pos = u.pos.move_toward(best, EASE_OUT * dt)
+			return
 
 
 func _push(u: Unit, p: Vector3, b: Barrel, ur: float) -> Vector3:

@@ -39,6 +39,8 @@ const AGGRO_NEAR := 5.0          # ... or this close through anything
 const BOSSES := {6: "pit_brute", 12: "matron", 20: "hollow_choir"}   # by run.wave (depth 3, 6, 10)
 const BOSS_HOME := {"pit_brute": 5, "matron": 10, "hollow_choir": 15}
 const WELL_HEAL := 0.6           # share of max HP and mana an ember well restores
+const AROUND: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1),
+	Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)]   # a cell's neighbours: its walls, then the corners
 const NAMES := ["The Cellars", "The Ossuary", "The Charnel Halls", "The Sunken Halls", "The Drowned Crypt",
 	"The Weeping Grotto", "The Ember Vaults", "The Iron Galleries", "The Hollow Deep", "The Heart of the Undercroft"]
 
@@ -201,10 +203,8 @@ func solid_at(p: Vector3, r: float) -> bool:
 	for dj in range(-1, 2):
 		for di in range(-1, 2):
 			var cc := c + Vector2i(di, dj)
-			if is_solid(cc):
-				var lo := Vector2(ORIGIN.x + cc.x * CELL, ORIGIN.z + cc.y * CELL)
-				if q.distance_to(q.clamp(lo, lo + Vector2(CELL, CELL))) < r:
-					return true
+			if is_solid(cc) and q.distance_to(_into(cc, q)) < r:
+				return true
 	return false
 
 
@@ -231,55 +231,54 @@ func los(a: Vector3, b: Vector3) -> bool:
 	return true
 
 
-## Keeps a unit's circle out of rock: pushed out of the walls round it, or back onto the nearest floor if it ended
-## up inside one (a blink or knockback into a wall).
+## Keeps a unit's circle out of rock: straight out of the walls round it, or, if it ended up inside one (a blink, a
+## shove), out at the nearest edge of the floor.
 func resolve(u: Unit, p: Vector3) -> Vector3:
-	p.y = 0.0
 	var c := cell_of(p)
+	var q := Vector2(p.x, p.z)
 	if is_solid(c):
-		p = _nearest_open(p)
-		c = cell_of(p)
+		c = _nearest_open(c, q)
+		q = _into(c, q)
 	var r := u.radius if u != null else 0.5
 	for it in 2:
-		for dj in range(-1, 2):
-			for di in range(-1, 2):
-				var cc := c + Vector2i(di, dj)
-				if not is_solid(cc):
-					continue
-				var lo := Vector2(ORIGIN.x + cc.x * CELL, ORIGIN.z + cc.y * CELL)
-				var q := Vector2(clampf(p.x, lo.x, lo.x + CELL), clampf(p.z, lo.y, lo.y + CELL))
-				var off := Vector2(p.x, p.z) - q
-				var dl := off.length()
-				if dl < r:
-					if dl < 0.001:
-						off = Vector2(p.x, p.z) - (lo + Vector2(CELL, CELL) * 0.5)
-						dl = maxf(off.length(), 0.001)
-					var push := off / dl * (r - dl + 0.01)
-					p.x += push.x
-					p.z += push.y
-	return p
+		var pushed := false
+		for d in AROUND:
+			if not is_solid(c + d):
+				continue
+			var off := q - _into(c + d, q)
+			var dl := off.length()
+			if dl < r:
+				# right on the wall's face the offset has no direction: out is the way back to the floor
+				q += (off / dl if dl > 0.001 else Vector2(-d).normalized()) * (r - dl + 0.01)
+				pushed = true
+		if not pushed:
+			break
+	return Vector3(q.x, 0, q.y)
 
 
-func _nearest_open(p: Vector3) -> Vector3:
-	var c := cell_of(p)
+## The point of cell c's square nearest to q.
+static func _into(c: Vector2i, q: Vector2) -> Vector2:
+	var lo := Vector2(ORIGIN.x + c.x * CELL, ORIGIN.z + c.y * CELL)
+	return q.clamp(lo, lo + Vector2(CELL, CELL))
+
+
+## The floor cell nearest to q, which is in the rock of cell c.
+func _nearest_open(c: Vector2i, q: Vector2) -> Vector2i:
 	for ring in range(1, 8):
-		var best := Vector3.ZERO
+		var best := c
 		var bd := 1e9
 		for dj in range(-ring, ring + 1):
 			for di in range(-ring, ring + 1):
-				if maxi(absi(di), absi(dj)) != ring:
-					continue
 				var cc := c + Vector2i(di, dj)
-				if is_solid(cc):
+				if maxi(absi(di), absi(dj)) != ring or is_solid(cc):
 					continue
-				var cp := cell_pos(cc)
-				var d := Vector2(cp.x - p.x, cp.z - p.z).length()
+				var d := q.distance_squared_to(_into(cc, q))
 				if d < bd:
 					bd = d
-					best = cp
+					best = cc
 		if bd < 1e9:
 			return best
-	return start_pos
+	return cell_of(start_pos)
 
 
 ## Next point to walk to on the way to `goal`: the goal itself with a clear line, else the next cell of an A* path.
@@ -786,6 +785,7 @@ func _place_packs() -> void:
 		var lead: Enemy = mid["units"][0]
 		var e := _spawn_dormant(cap_kind, lead.pos + Vector3(0.8, 0, 0.8), maxi(1, wave - 1), packs.find(mid))
 		e.make_captain()
+		e.pos = resolve(e, e.pos)
 		mid["units"].append(e)
 	# a pack waits in the lair too, awake with the guardian
 	var lr := _room_cells(lair, 2)
@@ -803,6 +803,7 @@ func _spawn_dormant(kind: String, p: Vector3, w: int, pack_i: int) -> Enemy:
 	e.xp_val *= REWARD
 	e.gold_val *= REWARD
 	run._roll_elite(e)
+	e.pos = resolve(e, e.pos)
 	e.dormant = true
 	e.pack = pack_i
 	e.face(Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)))

@@ -1570,9 +1570,25 @@ func _tick_walls_pools(dt: float) -> void:
 # ---------------------------------------------------------------- movement / collision
 ## Moves a unit by `v` (already multiplied by dt) and resolves static collisions.
 func move_unit(u: Unit, v: Vector3) -> void:
+	if _among_barrels(u, u.pos):
+		return
 	var old := u.pos
 	var p := u.pos + Vector3(v.x, 0, v.z)
 	u.pos = resolve_pos(u, p, old)
+
+
+## Moves a unit that others push (a crowd, a knock, a pull). That never presses it in among the barrels.
+func shove(u: Unit, v: Vector3) -> void:
+	if _among_barrels(u, u.pos):
+		return
+	var p := resolve_pos(u, u.pos + v, u.pos)
+	if not _among_barrels(u, p):
+		u.pos = p
+
+
+## In among the barrels a body can't walk and isn't pushed: it slides out (BarrelField.ease_out).
+func _among_barrels(u: Unit, p: Vector3) -> bool:
+	return barrels != null and p.z < 30.0 and u.collides and not (u.is_boss and u.team == 1) and barrels.among(p, u.radius)
 
 
 func resolve_pos(u: Unit, p: Vector3, old: Vector3) -> Vector3:
@@ -1637,14 +1653,17 @@ func resolve_pos(u: Unit, p: Vector3, old: Vector3) -> Vector3:
 	return p
 
 
-## Steering toward a point with pillar avoidance. Returns a normalized direction.
+## Steering toward a point: along a path where one is needed, else straight on with a swerve round pillars.
+## Returns a normalized direction.
 func steer_dir(u: Unit, goal: Vector3) -> Vector3:
 	if delve and delve.active and u.pos.z < 30.0:
 		var wp := delve.waypoint(u, goal)
 		var tw := _flat(wp - u.pos)
 		return tw.normalized() if tw.length() > 0.01 else Vector3.ZERO
 	if barrels and u.pos.z < 30.0:
-		goal = barrels.waypoint(u, goal)
+		var wp := barrels.waypoint(u, goal)
+		if wp != goal:
+			return _flat(wp - u.pos).normalized()   # the path already leads round everything
 	var to := _flat(goal - u.pos)
 	var dist := to.length()
 	if dist < 0.01:
@@ -1652,30 +1671,21 @@ func steer_dir(u: Unit, goal: Vector3) -> Vector3:
 	var dir := to / dist
 	if u.pos.z > 30.0:
 		return dir
-	for ob in (arena.obstacles() if arena else _pillar_obs()):
-		var c: Vector3 = ob[0]
+	for c: Vector3 in Maps.pillars():
 		var rx := c.x - u.pos.x
 		var rz := c.z - u.pos.z
 		if rx * rx + rz * rz >= 49.0:
 			continue
-		var orad: float = ob[1]
 		var along := rx * dir.x + rz * dir.z
-		if along <= 0.0 or along > dist + orad:
+		if along <= 0.0 or along > dist + DB.PILLAR_R:
 			continue
 		var perp := Vector3(rx - dir.x * along, 0, rz - dir.z * along)
-		if perp.length() < orad + u.radius + 0.4:
-			# steer to the side away from the obstacle center
+		if perp.length() < DB.PILLAR_R + u.radius + 0.4:
+			# steer to the side away from the pillar's middle
 			var side := -perp.normalized() if perp.length() > 0.01 else Vector3(dir.z, 0, -dir.x)
-			var w := 1.0 - clampf((sqrt(rx * rx + rz * rz) - orad) / 5.0, 0.0, 1.0)
+			var w := 1.0 - clampf((sqrt(rx * rx + rz * rz) - DB.PILLAR_R) / 5.0, 0.0, 1.0)
 			dir = (dir + side * (0.6 + 1.2 * w)).normalized()
 	return dir
-
-
-func _pillar_obs() -> Array:
-	var out := []
-	for pl in Maps.pillars():
-		out.append([pl, DB.PILLAR_R])
-	return out
 
 
 ## Walkable radius of the arena floor right now (shrinks when the rim crumbles).
@@ -1692,7 +1702,7 @@ func arena_safe_r() -> float:
 	return arena.safe_radius() if arena else DB.ARENA_R
 
 
-func _separate(_dt: float) -> void:
+func _separate(dt: float) -> void:
 	# Bodies go into 2 m cells and every pair of neighbours is looked at once. This runs every step for the whole crowd,
 	# so positions and radii are read from packed arrays, not from the units.
 	var us: Array[Unit] = []
@@ -1759,8 +1769,7 @@ func _separate(_dt: float) -> void:
 		var px := _sep_px[i]
 		var pz := _sep_pz[i]
 		if px != 0.0 or pz != 0.0:
-			var u := us[i]
-			u.pos = resolve_pos(u, u.pos + Vector3(px, 0, pz).limit_length(0.5), u.pos)
+			shove(us[i], Vector3(px, 0, pz).limit_length(0.5))
 	# the hero shoves enemies out of its way
 	if hero.alive and not hero.in_camp:
 		for e in enemies:
@@ -1772,9 +1781,9 @@ func _separate(_dt: float) -> void:
 			var d2 := dx * dx + dz * dz
 			if d2 < minr * minr and d2 > 0.0001:
 				var d := sqrt(d2)
-				e.pos = resolve_pos(e, e.pos + Vector3(dx / d, 0, dz / d) * (minr - d), e.pos)
+				shove(e, Vector3(dx / d, 0, dz / d) * (minr - d))
 			elif d2 <= 0.0001:
-				e.pos = resolve_pos(e, e.pos + Vector3(minr, 0, 0), e.pos)
+				shove(e, Vector3(minr, 0, 0))
 		for b in enemies:
 			if b.alive and b.no_push and b.collides:
 				var dx2: float = hero.pos.x - b.pos.x
@@ -1783,7 +1792,12 @@ func _separate(_dt: float) -> void:
 				var dd: float = dx2 * dx2 + dz2 * dz2
 				if dd < minr2 * minr2 and dd > 0.0001:
 					var d3 := sqrt(dd)
-					hero.pos = resolve_pos(hero, hero.pos + Vector3(dx2 / d3, 0, dz2 / d3) * (minr2 - d3), hero.pos)
+					shove(hero, Vector3(dx2 / d3, 0, dz2 / d3) * (minr2 - d3))
+	if barrels:
+		for u in us:
+			barrels.ease_out(u, dt)
+		if hero.alive and not hero.in_camp:
+			barrels.ease_out(hero, dt)
 
 
 ## Two overlapping bodies (indexes into the _sep_* arrays) share the push, unless one of them doesn't budge.
@@ -1812,11 +1826,10 @@ func forced_motion(u: Unit, dt: float) -> bool:
 		var to := _flat(u.pull_to - u.pos)
 		var spd := maxf(to.length() / maxf(u.pull_t, 0.05), 6.0)
 		u.pull_t -= dt
-		var stepv := to.normalized() * minf(to.length(), spd * dt)
-		u.pos = resolve_pos(u, u.pos + stepv, u.pos)
+		shove(u, to.normalized() * minf(to.length(), spd * dt))
 		return true
 	if u.knock.length_squared() > 0.01:
-		u.pos = resolve_pos(u, u.pos + u.knock * dt, u.pos)
+		shove(u, u.knock * dt)
 		u.knock = u.knock.move_toward(Vector3.ZERO, 30.0 * dt)
 		return true
 	return false

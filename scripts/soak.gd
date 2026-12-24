@@ -2,7 +2,9 @@ extends Node
 ## Crash soak monitor (--soak). Watches a bot run for the kinds of bugs that have reached phones before and
 ## writes what it finds into the --report JSON under "soak" (tools/soak.py runs the matrix and reads it):
 ## - freezes: a real frame longer than --soak-freeze-ms (default 1500)
-## - broken positions: NaN/inf, the hero or a foe far outside the world, the hero below the ground
+## - broken positions: NaN/inf, the hero or a foe far outside the world, the hero below the ground, a body that stays
+##   inside a pillar, a barrel or beyond the rim
+## - a foe that runs on the spot in front of something its path doesn't know about
 ## - the hero model stuck in its death pose (or missing) while the hero is alive (the 0.4.2 "under the earth" bug)
 ## - wave flow: a wave skipped after a death (0.4.4), a wave number that jumps, a fight where no damage lands
 ##   for 90 s, a wave that never ends,
@@ -19,6 +21,7 @@ var run: Run
 var freeze_ms := 1500
 var wave_limit_s := 1800.0    # sim seconds; a slow hero under --god can take 10+ minutes on wave 20, but not this long
 const STALL_S := 90.0         # sim seconds with foes alive and no damage dealt to them = stalemate
+const WALK_S := 15.0          # sim seconds a foe may run towards its target without getting anywhere
 var issues := {}              # key -> {what, detail, n, t, wave}
 var preps: Array = []         # [{wave, nodes, orphans, static_mb}] sampled on each camp visit
 var checks := 0
@@ -35,6 +38,8 @@ var _pose_bad_t := 0.0
 var _empty_wave_t := 0.0
 var _stall_t := 0.0
 var _dealt := -1.0
+var _solid_t := {}            # unit -> seconds with its middle inside something solid
+var _walks := {}              # foe -> {pos, t}: how long it has been running on that spot
 
 
 func setup(r: Run) -> void:
@@ -75,6 +80,8 @@ func tick(dt: float) -> void:
 	_check_flow(dt)
 	_check_hero(dt)
 	_check_units()
+	_check_solid(dt)
+	_check_walks(dt)
 
 
 func _check_flow(dt: float) -> void:
@@ -150,10 +157,10 @@ func _bad_vec(v: Vector3) -> bool:
 	return is_nan(v.x) or is_nan(v.y) or is_nan(v.z) or is_inf(v.x) or is_inf(v.y) or is_inf(v.z)
 
 
-## Off the arena (or, in Delve, off the dungeon's floor; a body may overlap a wall edge by its radius).
+## Off the arena or, in Delve, in the dungeon's rock.
 func _outside(p: Vector3) -> bool:
 	if run.delve and run.delve.active and p.z < 30.0:
-		return not run.delve.walkable(run.delve.resolve(null, p)) or run.delve.resolve(null, p).distance_to(p) > 1.5
+		return not run.delve.walkable(p)
 	return Vector2(p.x, p.z).length() > WORLD_R
 
 
@@ -199,6 +206,62 @@ func _check_units() -> void:
 	for a in run.allies:
 		if a.alive and _bad_vec(a.pos):
 			issue("ally_nan_" + a.kind, "ally position is NaN/inf", a.kind)
+
+
+## Leaps and shoves may cross a pillar, but nobody stays in one.
+func _check_solid(dt: float) -> void:
+	var us: Array = [run.hero, run.rival]
+	us.append_array(run.companions)
+	us.append_array(run.enemies)
+	var held := {}
+	for u in us:
+		if u == null or not u.alive or not u.collides or u.pos.z > 30.0:
+			continue
+		var what := _solid_at(u.pos)
+		if what == "":
+			continue
+		held[u] = _solid_t.get(u, 0.0) + dt
+		if held[u] > 1.0:
+			issue("in_%s_%s" % [what, u.kind], "body stuck in a " + what, "%s at %s" % [u.kind, u.pos])
+	_solid_t = held
+
+
+func _solid_at(p: Vector3) -> String:
+	if run.delve and run.delve.active:
+		return "" if run.delve.walkable(p) else "wall"
+	for pl: Vector3 in Maps.pillars():
+		if Vector2(p.x - pl.x, p.z - pl.z).length() < DB.PILLAR_R * 0.9:
+			return "pillar"
+	if run.barrels and run.barrels.barrel_near(p, 0.0) != null:
+		return "barrel"
+	return "rim" if Vector2(p.x, p.z).length() > run.arena_r() + 0.3 else ""
+
+
+## Foes come to whoever they are after. One with somebody right in front of it is only queueing.
+func _check_walks(dt: float) -> void:
+	var walks := {}
+	for e in run.enemies:
+		if not e is Enemy or not e.alive or e.dormant or e.untargetable or e.target == null or not e.target.alive or e.edge_dist(e.target) < e.atk_range + 1.5:
+			continue
+		var w: Dictionary = _walks.get(e, {"pos": e.pos, "t": 0.0})
+		if run._flat(e.pos - w["pos"]).length() > 1.5:
+			w = {"pos": e.pos, "t": 0.0}
+		elif e.vis_state == "run" and e.stun_t <= 0.0 and not _queues(e):
+			w["t"] += dt
+		walks[e] = w
+		if w["t"] > WALK_S:
+			issue("walk_" + e.kind, "foe runs on the spot", "%s at %s, after %s at %s" % [e.kind, e.pos, e.target.kind, e.target.pos])
+	_walks = walks
+
+
+func _queues(e: Enemy) -> bool:
+	for o in run.enemies:
+		if o == e or not o.alive or not o.collides:
+			continue
+		var rel := run._flat(o.pos - e.pos)
+		if rel.length() < e.radius + o.radius + 0.4 and rel.dot(e.facing) > 0.3 * rel.length():
+			return true
+	return false
 
 
 func summary() -> Dictionary:

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.1
+
+Installs over 1.0.0 and keeps your progress.
+
+**Fixed**
+- Boss fights: foes, bosses and allied heroes find their way round fallen pillars, also once the rim has crumbled. Some
+  used to run on the spot in front of the rubble, and a boss could wedge itself in between rubble and the wall, where you
+  could shoot it at leisure.
+- Barrel stacks: a crowd no longer presses its front row in among the barrels, where foes stuck for up to 15 seconds, and
+  whoever lands between the barrels slides out.
+- Delve: a foe pressed flat against a wall no longer sinks into the rock, where arrows and spells couldn't reach it.
+
 ## 1.0.0
 
 The first full version.

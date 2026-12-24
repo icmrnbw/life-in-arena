@@ -7,6 +7,8 @@ extends RefCounted
 ## - Crumbling rim: when the Warden changes phase the outer ring of floor cracks (DB.RIM_WARN s of warning) and
 ##   falls into the void, so the walkable radius shrinks (DB.RIM_STEPS).
 
+const WAY_OUT := 60            # half-metre steps of floor (15 m2) that count as not walled in
+
 var run: Run
 var radius := DB.ARENA_R        # walkable radius right now
 var warn_r := -1.0              # radius the floor is about to shrink to (-1 = no crack)
@@ -15,7 +17,6 @@ var pillars: Array = []         # {pos, up, dir, a, b, node, flame}
 var vis: Node = null            # Art arena visual (rim ring; null without it)
 var _pillar_nodes: Array = []   # from Art.build_world: [{node, flame}] per Maps.pillars() entry
 var _flames_mm: MultiMesh
-var _obs: Array = []            # obstacles() cache, cleared when the ground changes
 
 
 func setup(r: Run, world_res: Dictionary) -> void:
@@ -37,7 +38,6 @@ func reset() -> void:
 	radius = DB.ARENA_R
 	warn_r = -1.0
 	rim_step = 0
-	_obs.clear()
 	for i in pillars.size():
 		var p: Dictionary = pillars[i]
 		if not p["up"]:
@@ -47,6 +47,8 @@ func reset() -> void:
 				(n as Node3D).basis = Basis()
 			if _flames_mm and p["flame"] >= 0:
 				_flames_mm.set_instance_transform(p["flame"], p["flame_xf"])
+	if run.barrels:
+		run.barrels.ground_changed()
 	if vis and vis.has_method("restore"):
 		vis.restore()
 
@@ -73,20 +75,6 @@ func solid_at(p: Vector3, r: float) -> bool:
 		if not pl["up"] and _rubble_dist(pl, p) < DB.RUBBLE_W + r:
 			return true
 	return false
-
-
-## Circles to steer round: every pillar (or its stump) plus points along each rubble wall. Cached.
-func obstacles() -> Array:
-	if _obs.is_empty():
-		for pl in pillars:
-			_obs.append([pl["pos"], DB.PILLAR_R])
-			if not pl["up"]:
-				var a: Vector3 = pl["a"]
-				var b: Vector3 = pl["b"]
-				var n := maxi(2, ceili(a.distance_to(b) / 1.6))
-				for i in range(1, n + 1):
-					_obs.append([a.lerp(b, float(i) / n), DB.RUBBLE_W])
-	return _obs
 
 
 func _rubble_dist(pl: Dictionary, p: Vector3) -> float:
@@ -142,7 +130,8 @@ func topple(i: int, dir: Vector3, by: Unit, stun := false) -> void:
 	pl["dir"] = dir
 	pl["a"] = c + dir * (DB.PILLAR_R + 0.3)
 	pl["b"] = c + dir * length
-	_obs.clear()
+	if run.barrels:
+		run.barrels.ground_changed()
 	if _flames_mm and pl["flame"] >= 0:
 		_flames_mm.set_instance_transform(pl["flame"], Transform3D(Basis.from_scale(Vector3.ZERO), Vector3(0, -50, 0)))
 	var n = pl["node"]
@@ -202,6 +191,46 @@ func _land(i: int, by: Unit) -> void:
 		for br in run.barrels.all:
 			if br.alive and _rubble_dist(pl, br.pos) < DB.RUBBLE_W + 0.3:
 				run.barrels.smash(br, null)
+	_free_walled_in()
+
+
+## On a crumbled floor a stump and its rubble can wall off a corner at the rim. Whoever stands in it climbs out, or a
+## melee hero could never get to the last foe of the wave.
+func _free_walled_in() -> void:
+	if radius >= DB.ARENA_R:
+		return
+	var us: Array = [run.hero]
+	us.append_array(run.allies)
+	us.append_array(run.enemies)
+	for u: Unit in us:
+		if u == null or not u.alive or not u.collides or u.pos.z > 30.0 or not _walled_in(u.pos, u.radius):
+			continue
+		for k in 24 * 16:
+			var q := u.pos + Vector3.FORWARD.rotated(Vector3.UP, TAU * k / 24.0) * (1.0 + 0.5 * (k / 24))
+			if _free(q, u.radius) and not _walled_in(q, u.radius):
+				run.fx("teleport", {"pos": u.pos})
+				u.pos = q
+				break
+
+
+func _free(p: Vector3, r: float) -> bool:
+	return Vector2(p.x, p.z).length() < radius - r - 0.3 and not solid_at(p, r)
+
+
+## Is there hardly any floor a body of radius `r` can get to from `p`?
+func _walled_in(p: Vector3, r: float) -> bool:
+	var seen := {Vector2i.ZERO: true}
+	var open := [Vector2i.ZERO]
+	var k := 0
+	while k < open.size() and open.size() < WAY_OUT:
+		for d in [Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0), Vector2i(0, -1)]:
+			var c: Vector2i = open[k] + d
+			if not seen.has(c):
+				seen[c] = true
+				if _free(p + Vector3(c.x, 0, c.y) * 0.5, r):
+					open.append(c)
+		k += 1
+	return open.size() < WAY_OUT
 
 
 # ---------------------------------------------------------------- crumbling rim
@@ -265,6 +294,9 @@ func _fall() -> void:
 			while t > 0.0 and Vector2(a.lerp(b, t).x, a.lerp(b, t).z).length() > radius - 0.8:
 				t -= 0.05
 			pl["b"] = a.lerp(b, maxf(t, 0.0))
+	if run.barrels:
+		run.barrels.ground_changed()
+	_free_walled_in()
 
 
 func _inside(p: Vector3, margin: float) -> Vector3:

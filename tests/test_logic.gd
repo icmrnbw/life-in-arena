@@ -1723,7 +1723,7 @@ func test_arena_changes() -> void:
 	check(not a.pillars[1]["up"] and a.pillars[1]["dir"].z < -0.5, "a boss slam on a pillar topples it away from him")
 	# the floor is whole again next wave
 	r._clear_arena(false)
-	check(a.pillars[0]["up"] and a.pillars[1]["up"] and a.obstacles().size() == DB.PILLARS.size(), "pillars stand again after the wave")
+	check(a.pillars[0]["up"] and a.pillars[1]["up"] and not a.solid_at(mid, 0.5), "pillars stand again after the wave, and the rubble is gone")
 	free_run(r)
 	await get_tree().process_frame
 	# crumbling rim: Warden phase changes
